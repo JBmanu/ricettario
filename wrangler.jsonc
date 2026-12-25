@@ -24,8 +24,8 @@
 	],
 	"vars": {
 		// Cloudflare Access (vedi README). Finché sono vuoti il sito online non mostra né salva dati.
-		"ACCESS_TEAM_DOMAIN": "",
-		"ACCESS_AUD": ""
+		"ACCESS_TEAM_DOMAIN": "black-surf-2fc8.cloudflareaccess.com",
+		"ACCESS_AUD": "5faab041f3a74e333ad609897aede0d632687051c1951bec916355c1db14a569"
 	},
 	"observability": {
 		"enabled": true
