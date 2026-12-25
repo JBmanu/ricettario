@@ -19,15 +19,16 @@ const check = process.argv.includes('--check');
 const SOURCE = at('assets/icona.png');
 const FRAME = '#FE9D0D';  // colore della cornice: riempie gli angoli trasparenti, che iPhone mostrerebbe neri
 const INSIDE = '#1C171A'; // sfondo interno
+/** `inline`: scritta dentro index.html, perché il telefono scarica le icone senza login e Access le bloccherebbe. */
 /** Ritagli in frazioni del lato: `face` per le misure minuscole, `inner` senza cornice per le icone tonde di Android. */
 const CROPS = { face: [0.313, 0, 0.51], inner: [0.02, 0.02, 0.96] };
 const ICONS = [
-  { file: 'favicon-32.png', size: 32, crop: 'face', rel: 'icon' },
+  { file: 'favicon-32.png', size: 32, crop: 'face', rel: 'icon', inline: true },
   { file: 'icon-96.png', size: 96, rel: 'icon' },
   { file: 'icon-192.png', size: 192, manifest: 'any' },
   { file: 'icon-512.png', size: 512, manifest: 'any' },
   { file: 'icon-maskable-512.png', size: 512, crop: 'inner', fill: INSIDE, manifest: 'maskable' },
-  { file: 'apple-touch-icon.png', size: 180, fill: FRAME, rel: 'apple-touch-icon' },
+  { file: 'apple-touch-icon.png', size: 180, fill: FRAME, rel: 'apple-touch-icon', inline: true },
 ];
 const ICO_SIZES = [16, 32, 48];
 
@@ -60,6 +61,7 @@ function ico(images) {
 const css = readFileSync(at('public/css/theme.css'), 'utf8');
 const [, light, dark] = css.match(/--paper:\s*light-dark\((#\w+),\s*(#\w+)\)/) ?? (() => { throw new Error('Manca --paper: light-dark(…) in theme.css'); })();
 const iconUrl = (i) => `/icons/${i.file}`;
+const dataUrl = (i) => `data:image/png;base64,${readFileSync(at('public/icons', i.file)).toString('base64')}`;
 const attr = (s) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
 function indexHtml() {
@@ -67,7 +69,7 @@ function indexHtml() {
     avviso: '<!-- File generato da `npm run build`: modifica templates/index.html o public/js/config.js -->',
     lang: APP.lang, name: attr(APP.name), description: attr(APP.description),
     themeColor: [['light', light], ['dark', dark]].map(([m, c]) => `<meta name="theme-color" media="(prefers-color-scheme: ${m})" content="${c}">`).join('\n  '),
-    icons: ['<link rel="icon" href="/favicon.ico" sizes="48x48">', ...ICONS.filter((i) => i.rel).map((i) => `<link rel="${i.rel}" href="${iconUrl(i)}" sizes="${i.size}x${i.size}">`)].join('\n  '),
+    icons: ['<link rel="icon" href="/favicon.ico" sizes="48x48">', ...ICONS.filter((i) => i.rel).map((i) => `<link rel="${i.rel}" href="${i.inline ? dataUrl(i) : iconUrl(i)}" sizes="${i.size}x${i.size}">`)].join('\n  '),
   };
   return readFileSync(at('templates/index.html'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => values[k] ?? (() => { throw new Error(`Segnaposto sconosciuto: ${k}`); })());
 }
@@ -88,6 +90,14 @@ function shell() {
   return `// File generato da \`npm run build\`.\nself.SHELL = ${JSON.stringify(files, null, 2)};\n`;
 }
 
+/* ---------- Esecuzione: prima le icone, perché index.html ne contiene due ---------- */
+if (!check) {
+  mkdirSync(at('public/icons'), { recursive: true });
+  for (const i of ICONS) writeFileSync(at('public/icons', i.file), await draw(i));
+  writeFileSync(at('public/favicon.ico'), ico(await Promise.all(ICO_SIZES.map(async (size) => ({ size, data: await draw({ size, crop: size < 48 && 'face' }) })))));
+  console.log('Icone generate da assets/icona.png');
+}
+
 const TEXTS = { 'public/index.html': indexHtml, 'public/manifest.webmanifest': manifest, 'public/sw-files.js': shell };
 let old = 0;
 for (const [file, make] of Object.entries(TEXTS)) {
@@ -97,9 +107,4 @@ for (const [file, make] of Object.entries(TEXTS)) {
   if (now === text) continue;
   if (check) { console.error(`Da rigenerare: ${file}`); old++; } else { writeFileSync(at(file), text); console.log(`Generato ${file}`); }
 }
-if (check) process.exit(old ? 1 : 0);
-
-mkdirSync(at('public/icons'), { recursive: true });
-for (const i of ICONS) writeFileSync(at('public/icons', i.file), await draw(i));
-writeFileSync(at('public/favicon.ico'), ico(await Promise.all(ICO_SIZES.map(async (size) => ({ size, data: await draw({ size, crop: size < 48 && 'face' }) })))));
-console.log('Icone generate da assets/icona.png');
+if (old) process.exitCode = 1;

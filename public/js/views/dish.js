@@ -5,6 +5,7 @@ import { portion, gramsForKcal, macroShare } from '../nutrition.js';
 import { html, icon, num, longDate, today, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
 import { go, silent, back } from '../router.js';
 import { paths } from '../paths.js';
+import { tagPicker } from '../tags.js';
 
 export default function dish(el, { id, query }) {
   const d = store.dishById.get(id);
@@ -37,6 +38,7 @@ export default function dish(el, { id, query }) {
       <div class="chips facts">
         <a class="chip" href="${paths.list(r.status, { cat: d.category })}">${icon(cat?.icon || 'utensils')}${cat?.label}</a>
         ${r.tagList.map((t) => html`<a class="chip" href="${paths.list(r.status, { tag: t.id })}">${t.kind === 'chef' && icon('chef-hat')}${t.name}</a>`)}
+        <button type="button" class="chip" data-tags aria-haspopup="dialog">${icon('plus')}Tag</button>
       </div>
       ${T.weight > 0 ? html`<section class="scale" aria-labelledby="h-scale"><h2 id="h-scale">Quanto ne mangi?</h2><div id="scale"></div></section>` : ''}
       <section aria-labelledby="h-ing"><div class="h-row"><h2 id="h-ing">Ingredienti</h2>${T.raw > 0 && html`<div class="stepper" role="group" aria-label="Moltiplica le dosi"><button type="button" data-dose="-1" aria-label="Meno dosi">${icon('minus')}</button><output id="dose">×1</output><button type="button" data-dose="1" aria-label="Più dosi">${icon('plus')}</button></div>`}</div>
@@ -136,6 +138,16 @@ export default function dish(el, { id, query }) {
       });
     };
   }
+  function openTags() {
+    const w = sheet('Tag', html`<div id="picker"></div><div class="actions sticky"><button type="button" class="btn" data-close>Annulla</button><button type="button" class="btn primary" data-busy="Salvo…" data-save>Salva i tag</button></div>`);
+    const picker = tagPicker(w.querySelector('#picker'), r.tagList.map(({ kind, name }) => ({ kind, name })));
+    w.querySelector('[data-save]').onclick = (e) => busy(e.currentTarget, async () => {
+      await actions.setRecipeTags(r.id, picker.value());
+      w.close();
+      go(paths.dish(d.id, r.id), { replace: true });
+      toast('Tag salvati');
+    });
+  }
   function openMenu() {
     const w = sheet(single ? d.name : `${d.name}, ${r.variant}`, html`<div class="menu">
       <a href="${paths.edit(r.id)}">${icon('pencil')} Modifica</a>
@@ -155,6 +167,7 @@ export default function dish(el, { id, query }) {
     const v = e.target.closest('[data-variant]'), dose = e.target.closest('[data-dose]');
     if (e.target.closest('[data-back]')) back(home);
     else if (e.target.closest('[data-menu]')) openMenu();
+    else if (e.target.closest('[data-tags]')) openTags();
     else if (e.target.closest('[data-done]')) askDone();
     else if (dose) { s.dose = DOSES[Math.max(0, Math.min(DOSES.length - 1, DOSES.indexOf(s.dose) + +dose.dataset.dose))]; paintIngs(); }
     else if (v && v.dataset.variant !== r.id) {

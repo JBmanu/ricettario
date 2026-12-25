@@ -45,8 +45,18 @@ function checker() {
       if (typeof v !== 'number' || !Number.isFinite(v) || v < min || (over != null && v <= over) || v > max) fail(field, message);
       return v;
     },
+    list(field, v, max, what) {
+      if (!Array.isArray(v ?? [])) { fail(field, 'Dati non validi.'); return []; }
+      if ((v ?? []).length > max) fail(field, `Troppi ${what}: massimo ${max}.`);
+      return v ?? [];
+    },
   };
 }
+const oneTag = (c, field, t) => {
+  if (!tagKind(t?.kind)) c.fail(field, 'Tipo di tag non valido.');
+  return { kind: t?.kind, name: c.text(field, t?.name, LIMITS.tag, 'Scrivi il nome del tag.') };
+};
+const tagList = (c, tags) => c.list('tags', tags, LIMITS.tags, 'tag').map((t) => oneTag(c, 'tags', t));
 
 export function validateFood(raw) {
   const c = checker();
@@ -66,17 +76,12 @@ export function validateFood(raw) {
 export function validateRecipe(raw) {
   const c = checker();
   const r = raw ?? {};
-  const list = (v, max, field, what) => {
-    if (!Array.isArray(v ?? [])) { c.fail(field, 'Dati non validi.'); return []; }
-    if ((v ?? []).length > max) c.fail(field, `Troppi ${what}: massimo ${max}.`);
-    return v ?? [];
-  };
   const value = {
     dish: { id: r.dish?.id || null, name: c.text('dish', r.dish?.name, LIMITS.name, 'Scrivi il nome del piatto.'), category: r.dish?.category },
     variant: c.text('variant', r.variant, LIMITS.name, `Dai un nome alla variante, es. ${DEFAULT_VARIANT}.`),
     status: r.status,
     cooked_on: null,
-    ingredients: list(r.ingredients, LIMITS.ingredients, 'ingredients', 'ingredienti').map((i, n) => ({
+    ingredients: c.list('ingredients', r.ingredients, LIMITS.ingredients, 'ingredienti').map((i, n) => ({
       food_id: String(i?.food_id),
       grams: c.number(`ingredients.${n}`, i?.grams ?? NaN, { over: 0, max: LIMITS.grams, message: 'Scrivi i grammi di ogni ingrediente, o toglilo.' }),
     })),
@@ -85,10 +90,7 @@ export function validateRecipe(raw) {
     steps: c.text('steps', r.steps, LIMITS.steps),
     notes: c.text('notes', r.notes, LIMITS.notes),
     url: c.text('url', cleanUrl(r.url), LIMITS.url),
-    tags: list(r.tags, LIMITS.tags, 'tags', 'tag').map((t) => {
-      if (!tagKind(t?.kind)) c.fail('tags', 'Tipo di tag non valido.');
-      return { kind: t?.kind, name: c.text('tags', t?.name, LIMITS.tag, 'Scrivi il nome del tag.') };
-    }),
+    tags: tagList(c, r.tags),
   };
   if (value.parts) value.parts = Math.round(value.parts);
   if (!category(value.dish.category)) c.fail('category', 'Scegli una categoria.');
@@ -107,7 +109,11 @@ export function validateStatus(raw) {
   return { value: { status: raw?.status, cooked_on }, errors: c.errors };
 }
 
-export function validateTagName(raw) {
+export function validateTag(raw) {
   const c = checker();
-  return { value: c.text('name', raw, LIMITS.tag, 'Scrivi il nome del tag.'), errors: c.errors };
+  return { value: oneTag(c, 'name', raw), errors: c.errors };
+}
+export function validateTags(raw) {
+  const c = checker();
+  return { value: tagList(c, raw), errors: c.errors };
 }

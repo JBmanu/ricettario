@@ -1,10 +1,11 @@
-import { CATEGORIES, TAG_KINDS, MACROS, VARIANTS, DEFAULT_VARIANT, STATUS, LIMITS, PHOTO } from '../config.js';
+import { CATEGORIES, MACROS, VARIANTS, DEFAULT_VARIANT, STATUS, LIMITS, PHOTO } from '../config.js';
 import { validateRecipe, parseNum, readNum, norm, sameName } from '../domain.js';
 import { store, actions, local, photoUrl } from '../store.js';
 import { recipeTotals } from '../nutrition.js';
-import { html, icon, num, decimal, byName, newId, today, toast, busy, combobox, matcher, message, chip, chipGroup, macroDot } from '../ui.js';
+import { html, icon, num, decimal, byName, newId, today, toast, busy, combobox, matcher, message, chip, macroDot } from '../ui.js';
 import { go, back, canGoBack } from '../router.js';
 import { ROUTE, paths } from '../paths.js';
+import { tagPicker } from '../tags.js';
 import { foodSheet } from './foods.js';
 
 /** Campi semplici: l'id nella pagina è anche il nome del dato e quello usato dalle regole in domain.js. */
@@ -23,7 +24,7 @@ export default function form(el, { name, id, query }) {
     cooked_on: edit ? edit.cooked_on || '' : today(),
     ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams) })) : [],
     parts: decimal(src?.parts), final_g: decimal(src?.final_g), steps: src?.steps || '', notes: edit?.notes || '', url: edit?.url || '',
-    tags: edit ? edit.tagList.map((t) => ({ kind: t.kind, name: t.name })) : [],
+    tags: edit ? edit.tagList.map(({ kind, name: n }) => ({ kind, name: n })) : [],
   });
 
   // Bozza: se esci o il telefono chiude l'app, ritrovi quello che avevi scritto.
@@ -135,26 +136,7 @@ export default function form(el, { name, id, query }) {
     },
   });
 
-  /* ---------- Tag ---------- */
-  const is = (t, k, n) => t.kind === k && sameName(t.name, n);
-  const has = (k, n) => f.tags.some((t) => is(t, k, n));
-  const toggle = (k, n) => { f.tags = has(k, n) ? f.tags.filter((t) => !is(t, k, n)) : [...f.tags, { kind: k, name: n }]; keep(); };
-  const paintTags = () => {
-    $('#tags').innerHTML = html`${TAG_KINDS.map((k) => {
-      const known = store.tags.filter((t) => t.kind === k.id).sort(byName);
-      const extra = f.tags.filter((t) => t.kind === k.id && !known.some((x) => sameName(x.name, t.name)));
-      return chipGroup(k.label, [...known, ...extra].map((t) => chip({ label: t.name, on: has(k.id, t.name), attrs: html`data-tk="${k.id}" data-tn="${t.name}"` })),
-        html`<span class="newtag"><input id="nt-${k.id}" data-newtag="${k.id}" placeholder="${k.add}" aria-label="${k.add}" maxlength="${LIMITS.tag}" autocomplete="off" enterkeyhint="done"><button type="button" class="icon-btn" data-addtag="${k.id}" aria-label="Aggiungi: ${k.add}">${icon('plus')}</button></span>`);
-    })}`;
-  };
-  const addTag = (k) => {
-    const i = $(`#nt-${k}`), n = i.value.trim();
-    if (!n) return i.focus();
-    const known = store.tags.find((t) => is(t, k, n));
-    if (!has(k, n)) toggle(k, known?.name || n);
-    paintTags();
-    $(`#nt-${k}`).focus();
-  };
+  const picker = tagPicker($('#tags'), f.tags, (tags) => { f.tags = tags; keep(); });
 
   /* ---------- Foto ---------- */
   const paintPhoto = () => {
@@ -183,8 +165,7 @@ export default function form(el, { name, id, query }) {
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault(); // Invio non salva per sbaglio un modulo a metà
-    if (e.target.dataset.newtag) addTag(e.target.dataset.newtag);
-    else if (e.target.dataset.g) $('#food').focus();
+    if (e.target.dataset.g) $('#food').focus();
   });
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
@@ -207,9 +188,7 @@ export default function form(el, { name, id, query }) {
       const r = await foodSheet(store.foodById.get(i.food_id));
       if (r === 'deleted') f.ingredients = f.ingredients.filter((x) => x !== i);
       if (r) { paintIngs(); keep(); }
-    } else if (s.tk) { toggle(s.tk, s.tn); const on = has(s.tk, s.tn); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
-    else if (s.addtag) addTag(s.addtag);
-    else if ('nophoto' in s) { photo = edit?.photo ? 'remove' : null; paintPhoto(); }
+    } else if ('nophoto' in s) { photo = edit?.photo ? 'remove' : null; paintPhoto(); }
   });
 
   /* ---------- Salvataggio ---------- */
@@ -217,8 +196,7 @@ export default function form(el, { name, id, query }) {
     e.preventDefault();
     el.querySelectorAll('.error').forEach((x) => { x.textContent = ''; });
     el.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
-    // Un tag scritto ma non confermato conta lo stesso.
-    el.querySelectorAll('[data-newtag]').forEach((i) => { const n = i.value.trim(), k = i.dataset.newtag; if (n && !has(k, n)) toggle(k, n); });
+    f.tags = picker.value();
 
     const { value, errors } = validateRecipe({
       dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant, status: f.status, cooked_on: f.cooked_on,
@@ -243,7 +221,7 @@ export default function form(el, { name, id, query }) {
     });
   });
 
-  dishHelp(); paintIngs(); paintTags(); paintPhoto(); statusUI();
+  dishHelp(); paintIngs(); paintPhoto(); statusUI();
 }
 
 /** Rimpicciolisce la foto sul telefono: circa 150–250 KB più una miniatura. */

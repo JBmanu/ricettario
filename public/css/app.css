@@ -1,5 +1,14 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+/* Bordo in alto. Nelle app installate iOS 26+ sfuma tutto ciò che passa lì sotto, a meno che non trovi
+   una striscia fissa e opaca alta più di 10px (#topedge, già nell'HTML): allora prende il suo colore e non sfuma. */
+:root { --top: env(safe-area-inset-top, 0px); }
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone) { :root { --top: max(env(safe-area-inset-top, 0px), 12px); } }
+}
+#topedge { position: fixed; inset: 0 0 auto; height: var(--top); z-index: 10; background-color: var(--paper); }
+@supports not (-webkit-touch-callout: none) { #topedge { display: none; } }
+@media not (display-mode: standalone) { #topedge { display: none; } }
 body { margin: 0; font: 400 1.0625rem/1.5 var(--body); color: var(--ink); background: var(--bg); padding-bottom: calc(76px + env(safe-area-inset-bottom)); overflow-wrap: break-word; -webkit-tap-highlight-color: transparent; }
 body.no-nav { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
 h1, h2, p, ul, ol, fieldset, legend { margin: 0; padding: 0; border: 0; }
@@ -34,7 +43,7 @@ main:focus { outline: none; }
 .h-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Fascia blu col bordo seghettato, come le farfalle */
-.paper { --in: max(16px, calc((100% - 688px) / 2)); position: relative; background: var(--paper); color: var(--on-paper); padding: calc(18px + env(safe-area-inset-top)) var(--in) 16px; margin-bottom: 9px; }
+.paper { --in: max(16px, calc((100% - 688px) / 2)); position: relative; background: var(--paper); color: var(--on-paper); padding: calc(18px + var(--top)) var(--in) 16px; margin-bottom: 9px; }
 .paper::after { content: ''; position: absolute; inset: 100% 0 auto; height: 9px; margin-top: -1px; background: conic-gradient(from -45deg at bottom, var(--paper) 90deg, transparent 0) 50% 0 / 18px 9px repeat-x; transform: none; }
 .searchbar { display: flex; gap: 8px; margin-top: 14px; }
 .search { position: relative; flex: 1; min-width: 0; }
@@ -91,7 +100,7 @@ main:focus { outline: none; }
 .stepper input { height: 44px; border: 0; background: none; padding: 0; }
 
 /* Ricetta */
-.dish-head { padding-top: calc(6px + env(safe-area-inset-top)); }
+.dish-head { padding-top: calc(6px + var(--top)); }
 .bar { display: flex; justify-content: space-between; margin: 0 -12px 4px; }
 .window { width: 100%; aspect-ratio: 4 / 3; max-height: 380px; object-fit: cover; border-radius: 10px; margin-bottom: 16px; background: var(--paper-2); }
 .dish-head h1 { font-size: clamp(2.5rem, 12vw, 3.5rem); font-weight: 850; }
@@ -154,7 +163,7 @@ textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: con
 .unit { position: relative; display: block; }
 .unit input { padding-right: 34px; font-variant-numeric: tabular-nums; }
 .unit em { position: absolute; right: 12px; top: 0; line-height: 48px; font-style: normal; color: var(--muted); pointer-events: none; }
-.formbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 4px; padding: calc(4px + env(safe-area-inset-top)) max(4px, calc((100% - 712px) / 2)) 4px; background: var(--paper); color: var(--on-paper); }
+.formbar { position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: 4px; padding: calc(4px + var(--top)) max(4px, calc((100% - 712px) / 2)) 4px; background: var(--paper); color: var(--on-paper); }
 .formbar h1 { font-size: 1.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 2px; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--sunken); padding: 4px; border-radius: 12px; }
 .seg.three { grid-template-columns: repeat(3, 1fr); }
@@ -174,7 +183,7 @@ textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: con
 .addfood { margin-top: 12px; } .addfood > .i { position: absolute; left: 12px; top: 13px; color: var(--muted); } .addfood > input { padding-left: 44px; }
 .live:not(:empty) { margin-top: 12px; } .live b { font: 800 1.5rem/1.2 var(--display); }
 .live > span { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: .9375rem; } .live .dot { margin-right: 6px; }
-[role='combobox'] { scroll-margin-top: calc(72px + env(safe-area-inset-top)); }
+[role='combobox'] { scroll-margin-top: calc(72px + var(--top)); }
 .suggest { position: absolute; z-index: 5; left: 0; right: 0; top: 100%; margin-top: 4px; background: var(--surface); border: 1.5px solid var(--edge); border-radius: 10px; box-shadow: 0 10px 28px rgb(8 20 40 / .28); max-height: 296px; overflow-y: auto; }
 .field > input + .suggest { top: auto; }
 .suggest li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 48px; cursor: pointer; line-height: 1.2; } .suggest li span { flex: 1; }
@@ -206,7 +215,7 @@ textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: con
 #toast { position: fixed; z-index: 30; inset: auto 0 calc(84px + env(safe-area-inset-bottom)); margin: 0 auto; padding: 0 16px; border: 0; background: none; width: 100%; max-width: 560px; pointer-events: none; overflow: visible; }
 .toast { pointer-events: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 8px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px rgb(8 20 40 / .3); }
 .toast button { min-height: 40px; padding: 0 6px; font-weight: 700; text-decoration: underline; } .toast.is-error { background: var(--danger); color: var(--surface); }
-#notice p { display: flex; align-items: center; justify-content: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--semola); color: var(--on-semola); font-size: .9375rem; line-height: 1.3; } #notice .i { width: 1.125rem; height: 1.125rem; }
+#notice p { display: flex; align-items: center; justify-content: center; gap: 8px; padding: calc(8px + var(--top)) 16px 8px; background: var(--semola); color: var(--on-semola); font-size: .9375rem; line-height: 1.3; } #notice .i { width: 1.125rem; height: 1.125rem; }
 .boot { min-height: 70dvh; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; } .boot p { max-width: 36ch; }
 
 @media (prefers-reduced-motion: no-preference) {

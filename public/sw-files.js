@@ -11,6 +11,7 @@ self.SHELL = [
   "/js/paths.js",
   "/js/router.js",
   "/js/store.js",
+  "/js/tags.js",
   "/js/theme.js",
   "/js/ui.js",
   "/js/views/dish.js",

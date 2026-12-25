@@ -68,7 +68,8 @@ export const actions = {
   deleteRecipe: (id) => change('DELETE', `recipes/${id}`),
   saveFood: (id, food) => change('PUT', `foods/${id}`, food),
   deleteFood: (id) => change('DELETE', `foods/${id}`),
-  renameTag: (id, name) => change('PUT', `tags/${id}`, { name }),
+  setRecipeTags: (id, tags) => change('PUT', `recipes/${id}/tags`, { tags }),
+  saveTag: (id, tag) => change('PUT', `tags/${id}`, tag),
   deleteTag: (id) => change('DELETE', `tags/${id}`),
 };
 

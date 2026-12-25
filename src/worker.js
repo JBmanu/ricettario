@@ -1,6 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { PHOTO, MESSAGES } from '../public/js/config.js';
-import { norm, validateRecipe, validateFood, validateStatus, validateTagName } from '../public/js/domain.js';
+import { norm, validateRecipe, validateFood, validateStatus, validateTag, validateTags } from '../public/js/domain.js';
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -88,7 +88,8 @@ async function route(request, db, url) {
       if (m === 'GET') return getPhoto(db, id, url);
       if (m === 'PUT') return putPhoto(db, id, body);
       if (m === 'DELETE') return remove(db, 'photos', 'recipe_id', id);
-    } else if (sub === 'status' && m === 'PATCH') return setStatus(db, id, body);
+    } else if (sub === 'tags' && m === 'PUT') { await db.batch(tagStatements(db, id, valid(validateTags(body.tags)))); return json({ ok: true }); }
+    else if (sub === 'status' && m === 'PATCH') return setStatus(db, id, body);
     else if (!sub && m === 'PUT') return saveRecipe(db, id, body);
     else if (!sub && m === 'DELETE') {
       await db.batch([db.prepare('DELETE FROM recipes WHERE id=?').bind(id), cleanDishes(db)]);
@@ -100,7 +101,7 @@ async function route(request, db, url) {
     if (m === 'DELETE') return remove(db, 'foods', 'id', id);
   }
   if (resource === 'tags' && id) {
-    if (m === 'PUT') { const name = valid(validateTagName(body.name)); await db.prepare('UPDATE tags SET name=?, name_key=? WHERE id=?').bind(name, norm(name), id).run(); return json({ ok: true }); }
+    if (m === 'PUT') { const t = valid(validateTag(body)); await upsert(db, 'tags', { id, ...t, name_key: norm(t.name) }).run(); return json({ id }); }
     if (m === 'DELETE') return remove(db, 'tags', 'id', id);
   }
   throw new HttpError(404, 'Non trovato.');
@@ -134,7 +135,7 @@ const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12);
 /** Crea o aggiorna una ricetta. L'id lo sceglie il telefono: ripetere l'invio non crea doppioni. */
 async function saveRecipe(db, id, body) {
   const r = valid(validateRecipe(body));
-  const { dish } = r, key = norm(dish.name), tags = JSON.stringify(r.tags.map((t) => ({ ...t, key: norm(t.name) })));
+  const { dish } = r, key = norm(dish.name);
   const dishId = (/^[\w-]{1,40}$/.test(dish.id ?? '') && dish.id) || (await db.prepare('SELECT id FROM dishes WHERE name_key=?').bind(key).first('id')) || newId();
 
   await db.batch([
@@ -142,12 +143,20 @@ async function saveRecipe(db, id, body) {
     upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, status: r.status, cooked_on: r.cooked_on, parts: r.parts, final_g: r.final_g, steps: r.steps, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
     db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id=?').bind(id),
     db.prepare("INSERT INTO recipe_ingredients (recipe_id,position,food_id,grams) SELECT ?1, key, value->>'food_id', value->>'grams' FROM json_each(?2)").bind(id, JSON.stringify(r.ingredients)),
-    db.prepare("INSERT OR IGNORE INTO tags (kind,name,name_key) SELECT value->>'kind', value->>'name', value->>'key' FROM json_each(?)").bind(tags),
-    db.prepare('DELETE FROM recipe_tags WHERE recipe_id=?').bind(id),
-    db.prepare("INSERT OR IGNORE INTO recipe_tags (recipe_id,tag_id) SELECT ?1, t.id FROM json_each(?2) j JOIN tags t ON t.kind=j.value->>'kind' AND t.name_key=j.value->>'key'").bind(id, tags),
+    ...tagStatements(db, id, r.tags),
     cleanDishes(db),
   ]);
   return json({ id, dish_id: dishId });
+}
+
+/** Crea i tag che mancano e sostituisce quelli della ricetta. */
+function tagStatements(db, id, tags) {
+  const list = JSON.stringify(tags.map((t) => ({ ...t, key: norm(t.name) })));
+  return [
+    db.prepare("INSERT OR IGNORE INTO tags (kind,name,name_key) SELECT value->>'kind', value->>'name', value->>'key' FROM json_each(?)").bind(list),
+    db.prepare('DELETE FROM recipe_tags WHERE recipe_id=?').bind(id),
+    db.prepare("INSERT OR IGNORE INTO recipe_tags (recipe_id,tag_id) SELECT ?1, t.id FROM json_each(?2) j JOIN tags t ON t.kind=j.value->>'kind' AND t.name_key=j.value->>'key'").bind(id, list),
+  ];
 }
 
 /** Inserisce la riga o, se l'id (prima colonna) c'è già, la aggiorna. Tabella e colonne sono scritte nel codice. */

@@ -27,6 +27,7 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Calcoli nutrizionali | `public/js/nutrition.js` |
 | Indirizzi delle pagine | `public/js/paths.js` |
 | Salvataggi e lettura dei dati | `public/js/store.js` |
+| Scelta e creazione dei tag | `public/js/tags.js` |
 | Pezzi di pagina riusati (ricerca, tag, finestre, avvisi) | `public/js/ui.js` |
 | Server | `src/worker.js` |
 | Tabelle | `migrations/` (una volta online aggiungi un file `0003_….sql`, non toccare i vecchi) |
@@ -89,6 +90,8 @@ Finché non è configurato il sito si apre ma non mostra né salva dati.
 
 ### 5. Sul telefono
 Apri il sito, entra, poi iPhone: Condividi → Aggiungi alla schermata Home. Android: menu → Installa app.
+
+L'icona è incorporata nella pagina (`npm run build`), quindi il telefono la legge anche se il sito è sotto login. Se la cambi, togli l'app dalla schermata Home e aggiungila di nuovo.
 
 ## Copie di sicurezza
 **Altro → Scarica una copia** salva ricette, ingredienti e tag in JSON (senza foto).
