@@ -1,0 +1,97 @@
+# Ricettario
+
+Le ricette che hai fatto davvero, e quelle che vuoi provare. Web-app pensata per il telefono, installabile, consultabile anche senza rete.
+
+**Costo: 0 €** con i piani gratuiti di Cloudflare: Workers (sito e server), D1 (database, foto comprese), Access (login).
+
+## Come funziona
+
+- **Piatto e varianti:** “Tiramisù” è un piatto; Classica, Fit, Vegana sono le sue varianti, tutte nella stessa pagina.
+- **Ricette / Da provare:** una ricetta da provare passa tra le ricette quando tocchi “L'ho fatta”.
+- **Ingredienti:** valori per 100 g, salvati una volta e riusati ovunque. Se ne correggi uno, le ricette si ricalcolano.
+- **Quanto ne mangi?** Grammi, parti e kcal sono collegati: ne scrivi uno e gli altri si aggiornano.
+- **Peso da cotto:** se lo indichi, i valori per 100 g si riferiscono al piatto pronto. Le kcal totali restano quelle degli ingredienti.
+
+I 97 ingredienti già presenti hanno valori **indicativi** (a crudo, salvo dove scritto): fa fede l'etichetta.
+
+## Dove cambiare le cose
+
+Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì.
+
+| Cosa | File |
+|---|---|
+| Nome, descrizione, categorie, gruppi di tag, nutrienti, varianti proposte, stati, limiti | `public/js/config.js` |
+| Colori e font (chiaro e scuro) | `public/css/theme.css` |
+| Icona e favicon | `assets/icona.png` (quadrata), poi `npm run build` |
+| Regole: cosa è valido, quando due nomi sono uguali, messaggi d'errore. Le usano sito e server | `public/js/domain.js` |
+| Calcoli nutrizionali | `public/js/nutrition.js` |
+| Indirizzi delle pagine | `public/js/paths.js` |
+| Salvataggi e lettura dei dati | `public/js/store.js` |
+| Pezzi di pagina riusati (ricerca, tag, finestre, avvisi) | `public/js/ui.js` |
+| Server | `src/worker.js` |
+| Tabelle | `migrations/` (una volta online aggiungi un file `0003_….sql`, non toccare i vecchi) |
+| Accesso e database | `wrangler.jsonc` |
+
+**File generati, da non modificare a mano:** `public/index.html` (il modello è `templates/index.html`), `public/manifest.webmanifest`, `public/sw-files.js`, `public/favicon.ico` e i PNG in `public/icons/`. Li crea `npm run build`, che parte da solo con `npm run dev` e `npm run deploy`; `npm test` avvisa se sono rimasti indietro.
+
+**Nel database** ogni ingrediente, tag e piatto esiste una volta sola: le ricette li richiamano. “Tiramisù” e “TIRAMISU” sono riconosciuti come lo stesso nome, quindi non nascono doppioni.
+
+## Provare sul computer
+
+Serve Node.js 22 o più recente.
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars   # simula il login, solo in locale
+npm run dev                      # http://localhost:8787
+npm run db:demo:local            # facoltativo: tre piatti di prova
+npm test
+```
+
+## Pubblicare
+
+### 1. GitHub
+Crea il repository **privato e vuoto** `ricettario` su github.com/new, poi:
+
+```bash
+git init -b main
+git add -A
+git commit -m "feat: prima versione del ricettario"
+git remote add origin https://github.com/JBmanu/ricettario.git
+git push -u origin main
+```
+
+### 2. Database
+```bash
+npm install
+npx wrangler login
+npx wrangler d1 create ricettario-db
+```
+Se chiede di aggiungerlo alla configurazione rispondi **no**. Incolla il `database_id` in `wrangler.jsonc` al posto di `INCOLLA-QUI-IL-DATABASE-ID`, poi fai commit e push.
+
+### 3. Collegare GitHub a Cloudflare
+Dashboard → **Workers & Pages → Create application → Import a repository** → `ricettario`, ramo `main`.
+
+- **Project name:** `ricettario`
+- **Build command:** vuoto
+- **Deploy command:** `npm run deploy` (aggiorna anche le tabelle, poi pubblica)
+
+Da qui ogni `git push` pubblica da solo. Se il build si ferma sulle migrazioni per un permesso mancante, lancia `npm run db:migrate` dal computer e usa `npx wrangler deploy` come Deploy command.
+
+### 4. Login (Cloudflare Access)
+Finché non è configurato il sito si apre ma non mostra né salva dati.
+
+1. **Zero Trust → Access → Applications → Add an application → Self-hosted**, dominio `ricettario.TUONOME.workers.dev`.
+2. **Session duration:** 1 mese, così non rifai il login ogni giorno.
+3. Policy: **Action = Allow**, **Include = Emails**, solo la tua email.
+4. Login methods: solo **One-time PIN**.
+5. Copia **Application Audience (AUD) Tag** in `ACCESS_AUD` e `tuoteam.cloudflareaccess.com` in `ACCESS_TEAM_DOMAIN` (in `wrangler.jsonc`), poi commit e push.
+
+### 5. Sul telefono
+Apri il sito, entra, poi iPhone: Condividi → Aggiungi alla schermata Home. Android: menu → Installa app.
+
+## Copie di sicurezza
+**Altro → Scarica una copia** salva ricette, ingredienti e tag in JSON (senza foto).
+
+---
+Icone: [Lucide](https://lucide.dev) (ISC). Font: Sofia Sans (SIL OFL 1.1).

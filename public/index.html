@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- File generato da `npm run build`: modifica templates/index.html o public/js/config.js -->
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Ricettario</title>
+  <meta name="description" content="Le ricette che ho fatto davvero e quelle che voglio provare.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1E4C8A">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#173D71">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="icon" href="/icons/icon-96.png" sizes="96x96">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180">
+  <!-- use-credentials: serve perché il sito sta dietro il login di Cloudflare Access -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <meta name="apple-mobile-web-app-title" content="Ricettario">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="preload" href="/fonts/sofia-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/sofia-sans-condensed.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/theme.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" id="skip">Vai al contenuto</a>
+  <div id="notice" role="status"></div>
+  <main id="main" tabindex="-1"></main>
+  <nav id="nav" aria-label="Principale"></nav>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:24px">Per usare Ricettario attiva JavaScript nel browser.</p></noscript>
+</body>
+</html>

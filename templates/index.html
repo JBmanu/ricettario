@@ -1,0 +1,32 @@
+<!doctype html>
+{{avviso}}
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>{{name}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="robots" content="noindex">
+  {{themeColor}}
+  {{icons}}
+  <!-- use-credentials: serve perché il sito sta dietro il login di Cloudflare Access -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <meta name="apple-mobile-web-app-title" content="{{name}}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="preload" href="/fonts/sofia-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/sofia-sans-condensed.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/theme.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="/js/theme.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" id="skip">Vai al contenuto</a>
+  <div id="notice" role="status"></div>
+  <main id="main" tabindex="-1"></main>
+  <nav id="nav" aria-label="Principale"></nav>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript><p style="padding:24px">Per usare {{name}} attiva JavaScript nel browser.</p></noscript>
+</body>
+</html>

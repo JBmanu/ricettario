@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ricettario",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Solo /api/* passa dal codice del server: il resto sono file statici (gratis e illimitati).
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      // Il nome "DB" è quello usato dal codice: non cambiarlo.
+      "binding": "DB",
+      "database_name": "ricettario-db",
+      "database_id": "INCOLLA-QUI-IL-DATABASE-ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Cloudflare Access (vedi README). Finché sono vuoti il sito online non mostra né salva dati.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  },
+  "observability": { "enabled": true }
+}

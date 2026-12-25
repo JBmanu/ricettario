@@ -1,0 +1,31 @@
+/* UNICO posto per colori e font. light-dark(chiaro, scuro).
+    carta da zucchero (il blu dei vecchi pacchi di pasta) e semola. */
+@font-face { font-family: 'Sofia Sans'; src: url('/fonts/sofia-sans.woff2') format('woff2'); font-weight: 1 1000; font-display: swap; }
+@font-face { font-family: 'Sofia Sans Condensed'; src: url('/fonts/sofia-sans-condensed.woff2') format('woff2'); font-weight: 1 1000; font-display: swap; }
+
+:root {
+  color-scheme: light dark; /* segue il telefono, salvo scelta in Altro → Tema */
+  --body: 'Sofia Sans', system-ui, sans-serif;
+  --display: 'Sofia Sans Condensed', 'Arial Narrow', system-ui, sans-serif;
+
+  --bg: light-dark(#EDF2F8, #0D1727);
+  --surface: light-dark(#FFFFFF, #17253A);
+  --sunken: light-dark(#DDE6F1, #1F3049);
+  --ink: light-dark(#12213A, #E9EFF8);
+  --muted: light-dark(#4F607A, #A3B3C9);
+  --line: light-dark(#C6D2E1, #2C4060);
+  --edge: light-dark(#7587A0, #6D83A3);        /* bordo dei campi: contrasto 3:1 */
+  --paper: light-dark(#1E4C8A, #173D71);       /* fascia in alto */
+  --paper-2: light-dark(#173D71, #112F59);
+  --on-paper: #FFFFFF;
+  --link: light-dark(#1E4C8A, #9CC3F5);
+  --semola: #F5C542;
+  --on-semola: #2B2005;
+  --jug: light-dark(#F5C542, #7F6114);
+  --danger: light-dark(#B3261E, #FF9C93);
+  --protein: light-dark(#B23A5B, #E77A98);
+  --carbs: light-dark(#C48500, #E3A72E);
+  --fat: light-dark(#2C8073, #57B8A8);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }

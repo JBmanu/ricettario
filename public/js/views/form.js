@@ -1,0 +1,265 @@
+import { CATEGORIES, TAG_KINDS, MACROS, VARIANTS, DEFAULT_VARIANT, STATUS, LIMITS, PHOTO } from '../config.js';
+import { validateRecipe, parseNum, readNum, norm, sameName } from '../domain.js';
+import { store, actions, local, photoUrl } from '../store.js';
+import { recipeTotals } from '../nutrition.js';
+import { html, icon, num, decimal, byName, newId, today, toast, busy, combobox, matcher, message, chip, chipGroup, macroDot } from '../ui.js';
+import { go, back, canGoBack } from '../router.js';
+import { ROUTE, paths } from '../paths.js';
+import { foodSheet } from './foods.js';
+
+/** Campi semplici: l'id nella pagina è anche il nome del dato e quello usato dalle regole in domain.js. */
+const FIELDS = ['variant', 'category', 'cooked_on', 'parts', 'final_g', 'steps', 'notes', 'url'];
+
+export default function form(el, { name, id, query }) {
+  const edit = name === ROUTE.edit ? store.recipeById.get(id) : null;
+  if (name === ROUTE.edit && !edit) return void (el.innerHTML = message('Questa ricetta non c’è più.', html`<a class="btn primary" href="${paths.list('done')}">Vai alle ricette</a>`));
+  const from = !edit && store.recipeById.get(query.get('from'));
+  const src = edit || from;
+  const initial = () => ({
+    id: edit?.id || newId(),
+    status: src?.status || (query.get('status') === 'todo' ? 'todo' : 'done'),
+    dishId: src?.dish_id || null, dishName: src?.dish.name || '', category: src?.dish.category || query.get('cat') || '',
+    variant: edit ? edit.variant : from ? '' : DEFAULT_VARIANT,
+    cooked_on: edit ? edit.cooked_on || '' : today(),
+    ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams) })) : [],
+    parts: decimal(src?.parts), final_g: decimal(src?.final_g), steps: src?.steps || '', notes: edit?.notes || '', url: edit?.url || '',
+    tags: edit ? edit.tagList.map((t) => ({ kind: t.kind, name: t.name })) : [],
+  });
+
+  // Bozza: se esci o il telefono chiude l'app, ritrovi quello che avevi scritto.
+  const key = `bozza:${edit ? edit.id : from ? `da-${from.id}` : 'nuova'}`;
+  const draft = local.get(key);
+  let f = draft || initial();
+  f.ingredients = f.ingredients.filter((i) => store.foodById.has(i.food_id));
+  let photo = null; // { full, thumb } nuova, 'remove', oppure null se invariata
+  let saved = false, timer;
+  const keep = () => { clearTimeout(timer); timer = setTimeout(() => { if (!saved) local.set(key, f); }, 250); };
+
+  el.innerHTML = html`<form novalidate id="rf">
+    <header class="formbar"><button type="button" class="icon-btn" data-back aria-label="Indietro">${icon('chevron-left')}</button><h1>${edit ? 'Modifica ricetta' : from ? `Variante di ${from.dish.name}` : 'Nuova ricetta'}</h1></header>
+    <div class="wrap">
+      ${draft && html`<div class="draft"><p>Ho ripreso quello che avevi lasciato a metà.</p><button type="button" class="btn" data-restart>Ricomincia</button></div>`}
+      <fieldset class="seg"><legend class="sr">Stato</legend>
+        ${Object.entries(STATUS).map(([k, v]) => html`<label><input type="radio" name="status" value="${k}" ${f.status === k ? 'checked' : ''}><span>${icon(k === 'done' ? 'check' : v.icon)} ${v.label}</span></label>`)}</fieldset>
+      <div class="field"><label for="dish">Piatto</label><input id="dish" value="${f.dishName}" maxlength="${LIMITS.name}" placeholder="es. Tiramisù" aria-describedby="dish-help dish-err"><p class="help" id="dish-help"></p><p class="error" id="dish-err" role="alert"></p></div>
+      <div class="field"><label for="variant">Variante</label><input id="variant" value="${f.variant}" maxlength="${LIMITS.name}" placeholder="es. Fit" autocomplete="off" aria-describedby="variant-err"><div class="chips">${VARIANTS.map((v) => chip({ label: v, attrs: html`data-var="${v}"` }))}</div><p class="error" id="variant-err" role="alert"></p></div>
+      <div class="two"><div class="field"><label for="category">Categoria</label><select id="category" aria-describedby="category-err"><option value="">Scegli…</option>${CATEGORIES.map((c) => html`<option value="${c.id}" ${c.id === f.category ? 'selected' : ''}>${c.label}</option>`)}</select><p class="error" id="category-err" role="alert"></p></div>
+        <div class="field" id="when-box"><label for="cooked_on">Fatta il</label><input type="date" id="cooked_on" value="${f.cooked_on}" max="${today()}"></div></div>
+
+      <section aria-labelledby="fi"><h2 id="fi">Ingredienti</h2>
+        <ul class="edit-ings" id="ings"></ul>
+        <div class="field addfood"><label for="food" class="sr">Aggiungi un ingrediente</label>${icon('search')}<input id="food" placeholder="Aggiungi un ingrediente" enterkeyhint="done"></div>
+        <p class="error" id="ingredients-err" role="alert"></p>
+        <div class="live" id="live" role="status"></div>
+        <div class="two"><div class="field"><label for="parts">Parti <small>facoltativo</small></label><input id="parts" inputmode="numeric" value="${f.parts}" placeholder="es. 8" autocomplete="off" aria-describedby="parts-err"><p class="error" id="parts-err" role="alert"></p></div>
+          <div class="field"><label for="final_g">Peso da cotto <small>facoltativo</small></label><span class="unit"><input id="final_g" inputmode="decimal" value="${f.final_g}" autocomplete="off" aria-describedby="final_g-help final_g-err"><em>g</em></span><p class="error" id="final_g-err" role="alert"></p></div></div>
+        <p class="help" id="final_g-help">Pesala a fine cottura: evapora acqua, quindi 100 g di piatto pronto hanno più kcal di 100 g a crudo.</p></section>
+
+      <section><h2><label for="steps">Procedimento</label></h2><textarea id="steps" rows="6" placeholder="Un passaggio per riga">${f.steps}</textarea></section>
+      <section><h2>Foto</h2><div id="photo"></div></section>
+      <section><h2>Tag e provenienza</h2><div id="tags"></div>
+        <div class="field"><label for="url">Link alla ricetta <small>facoltativo</small></label><input id="url" type="url" inputmode="url" value="${f.url}" placeholder="https://…" autocomplete="off" autocapitalize="off" aria-describedby="url-err"><p class="error" id="url-err" role="alert"></p></div></section>
+      <section><h2><label for="notes">Note</label></h2><textarea id="notes" rows="3" placeholder="Cosa cambieresti la prossima volta?">${f.notes}</textarea></section>
+    </div>
+    <div class="savebar"><button class="btn primary" id="save" data-busy="Salvo…">${edit ? 'Salva le modifiche' : 'Salva ricetta'}</button></div></form>`;
+  const $ = (s) => el.querySelector(s);
+
+  /* ---------- Piatto e variante ---------- */
+  const dishHelp = () => {
+    const d = store.dishById.get(f.dishId), h = $('#dish-help');
+    const others = d?.recipes.filter((r) => r.id !== edit?.id) || [];
+    if (edit && d && d.id === edit.dish_id) h.textContent = others.length ? `Nome e categoria valgono anche per: ${others.map((r) => r.variant).join(', ')}.` : 'Scegli un piatto dall’elenco per unire questa ricetta alle sue varianti.';
+    else if (d) h.textContent = `Si aggiunge a “${d.name}”, che ha già: ${others.map((r) => r.variant).join(', ')}.`;
+    else h.textContent = 'Il nome generale del piatto: le versioni diverse stanno insieme.';
+  };
+  const linkDish = (d) => {
+    f.dishId = d.id; f.dishName = $('#dish').value = d.name; f.category = $('#category').value = d.category;
+    if (!edit && d.recipes.some((r) => sameName(r.variant, f.variant))) { f.variant = $('#variant').value = ''; $('#variant').focus(); }
+    for (const k of ['dish', 'category']) { $(`#${k}`).removeAttribute('aria-invalid'); $(`#${k}-err`).textContent = ''; }
+    dishHelp(); keep();
+  };
+  combobox($('#dish'), {
+    enterPicks: false,
+    options: (q) => (q ? store.dishes.filter((d) => d.id !== f.dishId && matcher(q)(d.name)).sort(byName).slice(0, 5).map((d) => ({ label: d.name, hint: 'aggiungi come variante', value: d.id })) : []),
+    pick: (o) => linkDish(store.dishById.get(o.value)),
+  });
+  $('#dish').addEventListener('input', (e) => {
+    f.dishName = e.target.value;
+    if (!edit || f.dishId !== edit.dish_id) f.dishId = null; // un nome diverso è un piatto diverso
+    dishHelp();
+  });
+  $('#dish').addEventListener('change', () => {
+    const same = store.dishes.find((d) => sameName(d.name, f.dishName) && d.id !== f.dishId);
+    if (same) linkDish(store.dishById.get(same.id));
+  });
+
+  /* ---------- Ingredienti ---------- */
+  const paintLive = () => {
+    const t = recipeTotals({ final_g: parseNum(f.final_g), ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: parseNum(i.g) || 0 })) }, store.foodById);
+    $('#live').innerHTML = t.raw > 0 ? html`<b>${num(t.sum.kcal)} kcal</b> in ${num(t.weight)} g<span>${MACROS.map((n) => html`<span>${macroDot(n)}${n.label} ${num(t.sum[n.key])} g</span>`)}</span>` : '';
+  };
+  const paintIngs = () => {
+    $('#ings').innerHTML = html`${f.ingredients.map((i, n) => {
+      const food = store.foodById.get(i.food_id);
+      return html`<li><button type="button" class="name" data-editfood="${n}" aria-label="Valori di ${food.name}">${food.name}<small>${num(food.per100.kcal)} kcal/100 g</small></button>
+        ${food.piece_g && html`<button type="button" class="chip" data-piece="${n}" aria-label="Aggiungi un pezzo, ${num(food.piece_g)} grammi">+1 pz</button>`}
+        <span class="unit"><input inputmode="decimal" data-g="${n}" value="${i.g}" aria-label="Grammi di ${food.name}" autocomplete="off" enterkeyhint="next"><em>g</em></span>
+        <button type="button" class="icon-btn" data-rm="${n}" aria-label="Togli ${food.name}">${icon('x')}</button></li>`;
+    })}`;
+    paintLive();
+  };
+  const addFood = (foodId) => {
+    let n = f.ingredients.findIndex((i) => i.food_id === foodId);
+    if (n >= 0) toast('Era già nell’elenco: puoi cambiarne i grammi');
+    else n = f.ingredients.push({ food_id: foodId, g: '' }) - 1;
+    $('#food').value = '';
+    $('#ingredients-err').textContent = '';
+    paintIngs(); keep();
+    $(`[data-g="${n}"]`).focus();
+  };
+  combobox($('#food'), {
+    options: (q) => {
+      const hit = matcher(q), used = new Set(f.ingredients.map((i) => i.food_id));
+      const use = (x) => store.foodUse.get(x.id) || 0;
+      const starts = (x) => (q && norm(x.name).startsWith(norm(q)) ? 1 : 0);
+      const found = store.foods.filter((x) => !used.has(x.id) && (q ? hit(x.name) : use(x) > 0))
+        .sort((a, b) => starts(b) - starts(a) || use(b) - use(a) || byName(a, b)).slice(0, 8)
+        .map((x) => ({ label: x.name, hint: `${num(x.per100.kcal)} kcal`, value: x.id }));
+      if (q && !store.foods.some((x) => sameName(x.name, q))) found.push({ label: `Crea “${q}”`, create: true, value: q });
+      return found;
+    },
+    pick: async (o) => {
+      if (!o.create) return addFood(o.value);
+      const made = await foodSheet({ name: o.value });
+      if (made) addFood(made);
+    },
+  });
+
+  /* ---------- Tag ---------- */
+  const is = (t, k, n) => t.kind === k && sameName(t.name, n);
+  const has = (k, n) => f.tags.some((t) => is(t, k, n));
+  const toggle = (k, n) => { f.tags = has(k, n) ? f.tags.filter((t) => !is(t, k, n)) : [...f.tags, { kind: k, name: n }]; keep(); };
+  const paintTags = () => {
+    $('#tags').innerHTML = html`${TAG_KINDS.map((k) => {
+      const known = store.tags.filter((t) => t.kind === k.id).sort(byName);
+      const extra = f.tags.filter((t) => t.kind === k.id && !known.some((x) => sameName(x.name, t.name)));
+      return chipGroup(k.label, [...known, ...extra].map((t) => chip({ label: t.name, on: has(k.id, t.name), attrs: html`data-tk="${k.id}" data-tn="${t.name}"` })),
+        html`<span class="newtag"><input id="nt-${k.id}" data-newtag="${k.id}" placeholder="${k.add}" aria-label="${k.add}" maxlength="${LIMITS.tag}" autocomplete="off" enterkeyhint="done"><button type="button" class="icon-btn" data-addtag="${k.id}" aria-label="Aggiungi: ${k.add}">${icon('plus')}</button></span>`);
+    })}`;
+  };
+  const addTag = (k) => {
+    const i = $(`#nt-${k}`), n = i.value.trim();
+    if (!n) return i.focus();
+    const known = store.tags.find((t) => is(t, k, n));
+    if (!has(k, n)) toggle(k, known?.name || n);
+    paintTags();
+    $(`#nt-${k}`).focus();
+  };
+
+  /* ---------- Foto ---------- */
+  const paintPhoto = () => {
+    const url = photo && photo !== 'remove' ? `data:image/jpeg;base64,${photo.full}` : photo !== 'remove' && edit?.photo ? photoUrl(edit) : null;
+    $('#photo').innerHTML = html`${url && html`<img class="preview" src="${url}" alt="Foto della ricetta">`}
+      <div class="chips"><label class="btn file">${icon('camera')} ${url ? 'Cambia foto' : 'Aggiungi una foto'}<input type="file" accept="image/*" id="file" class="sr"></label>${url && html`<button type="button" class="btn" data-nophoto>Togli</button>`}</div>`;
+  };
+
+  /* ---------- Eventi ---------- */
+  const statusUI = () => { $('#when-box').hidden = f.status !== 'done'; };
+  el.addEventListener('input', (e) => {
+    const t = e.target;
+    if (FIELDS.includes(t.id)) f[t.id] = t.value;
+    if (t.dataset.g) f.ingredients[t.dataset.g].g = t.value;
+    if (t.name === 'status') { f.status = t.value; statusUI(); }
+    if (t.dataset.g || t.id === 'final_g') paintLive();
+    if (t.getAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`#${t.id || 'ingredients'}-err`); if (er) er.textContent = ''; }
+    if (t.dataset.g) $('#ingredients-err').textContent = '';
+    if (!t.dataset.newtag && t.id !== 'food' && t.id !== 'file') keep();
+  });
+  el.addEventListener('change', async (e) => {
+    if (e.target.id !== 'file' || !e.target.files[0]) return;
+    try { photo = await shrink(e.target.files[0]); paintPhoto(); }
+    catch { toast('Non riesco ad aprire questa immagine. Provane un’altra.', { error: true }); }
+  });
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    e.preventDefault(); // Invio non salva per sbaglio un modulo a metà
+    if (e.target.dataset.newtag) addTag(e.target.dataset.newtag);
+    else if (e.target.dataset.g) $('#food').focus();
+  });
+  el.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const s = b.dataset;
+    if ('back' in s) back(edit ? paths.dish(edit.dish_id, edit.id) : paths.list('done'));
+    else if ('restart' in s) { local.del(key); f = null; saved = true; const fresh = el.cloneNode(false); el.replaceWith(fresh); form(fresh, { name, id, query }); }
+    else if (s.var) { f.variant = $('#variant').value = s.var; $('#variant').removeAttribute('aria-invalid'); $('#variant-err').textContent = ''; keep(); }
+    else if (s.rm) {
+      const n = +s.rm, [gone] = f.ingredients.splice(n, 1);
+      paintIngs(); keep();
+      toast(`${store.foodById.get(gone.food_id).name}: tolto`, { action: 'Annulla', onAction: () => { f.ingredients.splice(n, 0, gone); paintIngs(); keep(); } });
+    } else if (s.piece) {
+      const i = f.ingredients[s.piece];
+      i.g = decimal(Math.round(((parseNum(i.g) || 0) + store.foodById.get(i.food_id).piece_g) * 10) / 10);
+      paintIngs(); keep();
+      $(`[data-piece="${s.piece}"]`).focus();
+    } else if (s.editfood) {
+      const i = f.ingredients[s.editfood];
+      const r = await foodSheet(store.foodById.get(i.food_id));
+      if (r === 'deleted') f.ingredients = f.ingredients.filter((x) => x !== i);
+      if (r) { paintIngs(); keep(); }
+    } else if (s.tk) { toggle(s.tk, s.tn); const on = has(s.tk, s.tn); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+    else if (s.addtag) addTag(s.addtag);
+    else if ('nophoto' in s) { photo = edit?.photo ? 'remove' : null; paintPhoto(); }
+  });
+
+  /* ---------- Salvataggio ---------- */
+  $('#rf').addEventListener('submit', (e) => {
+    e.preventDefault();
+    el.querySelectorAll('.error').forEach((x) => { x.textContent = ''; });
+    el.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+    // Un tag scritto ma non confermato conta lo stesso.
+    el.querySelectorAll('[data-newtag]').forEach((i) => { const n = i.value.trim(), k = i.dataset.newtag; if (n && !has(k, n)) toggle(k, n); });
+
+    const { value, errors } = validateRecipe({
+      dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant, status: f.status, cooked_on: f.cooked_on,
+      parts: readNum(f.parts), final_g: readNum(f.final_g), steps: f.steps, notes: f.notes, url: f.url, tags: f.tags,
+      ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: readNum(i.g) })),
+    });
+    let first = null;
+    for (const { field, message: text } of errors) {
+      const [name, row] = field.split('.'), input = row ? $(`[data-g="${row}"]`) : $(`#${name}`), slot = $(`#${name}-err`);
+      if (slot) slot.textContent ||= text; else toast(text, { error: true });
+      input?.setAttribute('aria-invalid', 'true');
+      if (input && (!first || input.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) first = input;
+    }
+    if (errors.length) { first?.focus(); first?.scrollIntoView({ block: 'center' }); return; }
+
+    busy($('#save'), async () => {
+      const res = await actions.saveRecipe(f.id, value, photo);
+      saved = true; clearTimeout(timer); local.del(key);
+      if (edit && res.dish_id === edit.dish_id && canGoBack()) back(); else go(paths.dish(res.dish_id, res.id), { replace: true });
+      if (res.photoFailed) toast('Ricetta salvata, ma la foto non si è caricata: riprova da Modifica.', { error: true });
+      else toast(edit ? 'Modifiche salvate' : STATUS[f.status].saved);
+    });
+  });
+
+  dishHelp(); paintIngs(); paintTags(); paintPhoto(); statusUI();
+}
+
+/** Rimpicciolisce la foto sul telefono: circa 150–250 KB più una miniatura. */
+async function shrink(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const draw = (w, h, sx, sy, sw, sh, q) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(bmp, sx, sy, sw, sh, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', q).split(',')[1];
+  };
+  const { width: W, height: H } = bmp, m = Math.min(W, H);
+  let k = Math.min(1, PHOTO.size / Math.max(W, H)), full;
+  do { full = draw(Math.round(W * k), Math.round(H * k), 0, 0, W, H, 0.8); k *= 0.8; } while (full.length > PHOTO.maxFullChars);
+  return { full, thumb: draw(PHOTO.thumb, PHOTO.thumb, (W - m) / 2, (H - m) / 2, m, m, 0.78) };
+}

@@ -1,0 +1,25 @@
+// File generato da `npm run build`.
+self.SHELL = [
+  "/",
+  "/manifest.webmanifest",
+  "/css/app.css",
+  "/css/theme.css",
+  "/js/app.js",
+  "/js/config.js",
+  "/js/domain.js",
+  "/js/nutrition.js",
+  "/js/paths.js",
+  "/js/router.js",
+  "/js/store.js",
+  "/js/theme.js",
+  "/js/ui.js",
+  "/js/views/dish.js",
+  "/js/views/foods.js",
+  "/js/views/form.js",
+  "/js/views/list.js",
+  "/js/views/settings.js",
+  "/fonts/sofia-sans-condensed.woff2",
+  "/fonts/sofia-sans.woff2",
+  "/icons/sprite.svg",
+  "/icons/icon-192.png"
+];
