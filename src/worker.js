@@ -11,7 +11,8 @@ const bad = (m) => new HttpError(400, m);
 const valid = ({ value, errors }) => { if (errors.length) throw bad(errors[0].message); return value; };
 
 /** Errori del database tradotti per chi usa l'app. */
-const CONFLICTS = [
+const DB_ERRORS = [
+  [/no such (table|column)/, 'Il database non è aggiornato: lancia “npm run db:migrate” dalla cartella del progetto.', 503],
   [/UNIQUE constraint failed: dishes/, 'Esiste già un piatto con questo nome. Sceglilo dall’elenco per unire le varianti.'],
   [/UNIQUE constraint failed: foods/, 'Esiste già un ingrediente con questo nome.'],
   [/UNIQUE constraint failed: tags/, 'Esiste già un tag con questo nome.'],
@@ -31,8 +32,8 @@ export default {
       return await route(request, env.DB, url);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
-      const conflict = CONFLICTS.find(([re]) => re.test(e.message));
-      if (conflict) return json({ error: conflict[1] }, 409);
+      const known = DB_ERRORS.find(([re]) => re.test(e.message));
+      if (known) return json({ error: known[1] }, known[2] ?? 409);
       console.error(e);
       return json({ error: 'Il server ha avuto un problema. Riprova tra poco.' }, 500);
     }
