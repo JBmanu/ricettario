@@ -40,6 +40,9 @@ const drawNav = () => { nav.innerHTML = html`${TABS.map((t) => tab(t, current))}
 document.addEventListener('shopping-changed', drawNav);
 document.addEventListener('data-loaded', () => { if (nav.childElementCount) drawNav(); });
 
+// Toccare la pagina in cui sei già riporta in cima, come nelle app del telefono.
+nav.addEventListener('click', (e) => { if (e.target.closest('a')?.hash === location.hash) { e.preventDefault(); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } });
+
 function render(route) {
   const r = ROUTES[route.name] || ROUTES[ROUTE.done];
   document.title = `${r.title} – ${APP.name}`;
