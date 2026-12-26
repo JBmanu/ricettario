@@ -20,14 +20,19 @@ export const matcher = (q) => { const words = norm(q).split(' '); return (text) 
 export const message = (text, action) => html`<div class="boot"><img src="/icons/icon-192.png" alt="" width="96" height="96"><p>${text}</p>${action}</div>`;
 export const chip = ({ label, small, on, attrs, disabled }) => html`<button type="button" class="chip ${on ? 'on' : ''}" ${attrs} ${on == null ? '' : html`aria-pressed="${String(!!on)}"`} ${disabled ? 'disabled' : ''}>${label}${small != null ? html` <small>${small}</small>` : ''}</button>`;
 export const chipGroup = (legend, chips, extra) => html`<fieldset class="group"><legend>${legend}</legend><div class="chips">${chips}${extra}</div></fieldset>`;
+/** Segno di spunta grande, facile da toccare con le mani occupate. */
+export const checkRow = ({ attrs, checked, label, small, value }) => html`<li><label class="check"><input type="checkbox" ${attrs} ${checked ? 'checked' : ''}><span class="what"><span>${label}</span>${small && html`<small>${small}</small>`}</span>${value && html`<b>${value}</b>`}</label></li>`;
 export const macroDot = (n) => html`<i class="dot m-${n.key}"></i>`;
 
 /* ---------- Testi e numeri ---------- */
 const fmts = {};
 export const num = (v, dec = 0) => (fmts[dec] ??= new Intl.NumberFormat(APP.locale, { maximumFractionDigits: dec })).format(v);
+/** 1250 → "1,25 kg", 300 → "300 g" */
+export const weight = (g) => (g >= 1000 ? `${num(g / 1000, 2)} kg` : `${num(g, g < 10 ? 1 : 0)} g`);
 /** Numero da mettere in un campo: 12.5 → "12,5", assente → "". */
 export const decimal = (v) => (v == null ? '' : String(v).replace('.', ','));
 export const byName = (a, b) => a.name.localeCompare(b.name, APP.lang);
+export const pieces = (food, g) => (food.piece_g ? Math.round((g / food.piece_g) * 2) / 2 : 0);
 export const longDate = (d) => new Date(`${d}T12:00`).toLocaleDateString(APP.locale, { day: 'numeric', month: 'long', year: 'numeric' });
 export const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');

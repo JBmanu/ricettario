@@ -1,4 +1,5 @@
-import { APP, TAG_KINDS, LIMITS } from '../config.js';
+import { APP, TAG_KINDS, LIMITS, CATALOG } from '../config.js';
+import { paths } from '../paths.js';
 import { count } from '../domain.js';
 import { store, actions, backup } from '../store.js';
 import { html, icon, newId, today, sheet, confirmDelete, toast, busy, chip } from '../ui.js';
@@ -12,11 +13,12 @@ export default function settings(el) {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   el.innerHTML = html`<header class="paper"><h1>Altro</h1></header><div class="wrap">
+    <nav class="menu" aria-label="Altre pagine"><a href="${paths.foods()}">${icon('apple')}<span class="what"><strong>Ingredienti</strong><span class="vars">${count(store.foods.length, 'ingrediente', 'ingredienti')} con i loro valori</span></span>${icon('chevron-right')}</a></nav>
     ${!standalone ? html`<section><h2>Mettila sul telefono</h2>${ios ? html`<p>In Safari tocca Condividi, poi “Aggiungi alla schermata Home”.</p>` : html`<p>Così si apre come un’app, a schermo intero.</p><button type="button" class="btn" data-install ${installEvent ? '' : 'hidden'}>${icon('download')} Installa ${APP.name}</button><p class="muted small" id="inst-help" ${installEvent ? 'hidden' : ''}>Dal menu del browser scegli “Installa app” o “Aggiungi a schermata Home”.</p>`}</section>` : ''}
     <section><h2>Tema</h2><fieldset class="seg three"><legend class="sr">Tema</legend>${Theme.options.map(([v, l]) => html`<label><input type="radio" name="theme" value="${v}" ${Theme.get() === v ? 'checked' : ''}><span>${l}</span></label>`)}</fieldset></section>
     <section><h2>Tag</h2><p class="muted small">Scrivi un nome per aggiungere un tag. Toccane uno per rinominarlo o eliminarlo.</p><div id="taglist"></div></section>
-    <section><h2>Copia dei dati</h2><p>Scarica ricette, ingredienti e tag in un file. Le foto non sono incluse.</p><button type="button" class="btn" data-export>${icon('download')} Scarica una copia</button></section>
-    <p class="muted small">I valori degli ingredienti già presenti sono indicativi: fa fede l’etichetta del prodotto.</p></div>`;
+    <section><h2>Copia dei dati</h2><p>Scarica ricette, diario, ingredienti, tag e spesa in un file. Le foto non sono incluse.</p><button type="button" class="btn" data-export>${icon('download')} Scarica una copia</button></section>
+    <p class="muted small">I valori degli ingredienti già presenti sono indicativi: fa fede l’etichetta del prodotto. I dati dei codici a barre e della ricerca online vengono da <a href="${CATALOG.url}" target="_blank" rel="noopener noreferrer">${CATALOG.name}</a> (licenza ODbL).</p></div>`;
 
   const uses = (id) => store.tagUse.get(id) || 0;
   const paint = () => {

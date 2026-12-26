@@ -1,12 +1,15 @@
 import { NUTRIENTS, MACROS, DEFAULT_PARTS, LIMITS } from '../config.js';
 import { category, parseNum } from '../domain.js';
-import { store, actions, kcal100, photoUrl } from '../store.js';
+import { store, actions, inShopping, kcal100, photoUrl } from '../store.js';
 import { portion, gramsForKcal, macroShare } from '../nutrition.js';
-import { html, icon, num, longDate, today, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
+import { html, icon, num, longDate, pieces, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
 import { go, silent, back } from '../router.js';
 import { paths } from '../paths.js';
 import { tagPicker } from '../tags.js';
 import { ratingPicker, ratingText } from '../rating.js';
+import { cookSheet, diaryRows, timesText } from '../diary.js';
+import { servingsStepper, servingsLabel, stepFactor } from '../servings.js';
+import { stepsOf } from '../cooking.js';
 
 export default function dish(el, { id, query }) {
   const d = store.dishById.get(id);
@@ -18,9 +21,9 @@ export default function dish(el, { id, query }) {
   const cat = category(d.category);
   const home = paths.list(r.status);
   const T = r.totals;
-  const steps = r.steps.split('\n').map((s) => s.trim()).filter(Boolean);
+  const steps = stepsOf(r);
   const single = d.recipes.length === 1;
-  const s = { parts: r.parts || DEFAULT_PARTS, grams: 0, dose: 1 };
+  const s = { parts: r.people || DEFAULT_PARTS, grams: 0, factor: inShopping(r.id) ?? 1 };
   s.grams = T.weight / s.parts;
 
   el.innerHTML = html`
@@ -36,20 +39,21 @@ export default function dish(el, { id, query }) {
     </header>
     <div class="wrap">
       ${r.status === 'todo' && html`<div class="todo"><p>È tra le ricette da provare.</p><button type="button" class="btn primary" data-done>${icon('check')} L’ho fatta</button></div>`}
-      ${r.status === 'done' && html`<div id="rating"></div>`}
+      ${r.status === 'done' && html`<div id="rating"></div>${r.cooks.length > 1 && r.rating && r.rated.cooked_on && html`<p class="muted small">Voto del ${longDate(r.rated.cooked_on)}. Gli altri sono nel diario.</p>`}`}
+      ${T.raw > 0 || steps.length ? html`<div class="actions quick"><a class="btn ${r.status === 'done' ? 'primary' : ''}" id="cook" href="${paths.cook(r.id, s.factor)}">${icon('cooking-pot')} Cucina</a>${T.raw > 0 && html`<button type="button" class="btn" data-shop>${icon('shopping-cart')} <span id="shop-l"></span></button>`}</div>` : ''}
       <div class="chips facts">
         <a class="chip" href="${paths.list(r.status, { cat: d.category })}">${icon(cat?.icon || 'utensils')}${cat?.label}</a>
         ${r.tagList.map((t) => html`<a class="chip" href="${paths.list(r.status, { tag: t.id })}">${t.kind === 'chef' && icon('chef-hat')}${t.name}</a>`)}
         <button type="button" class="chip" data-tags aria-haspopup="dialog">${icon('plus')}Tag</button>
       </div>
       ${T.weight > 0 ? html`<section class="scale" aria-labelledby="h-scale"><h2 id="h-scale">Quanto ne mangi?</h2><div id="scale"></div></section>` : ''}
-      <section aria-labelledby="h-ing"><div class="h-row"><h2 id="h-ing">Ingredienti</h2>${T.raw > 0 && html`<div class="stepper" role="group" aria-label="Moltiplica le dosi"><button type="button" data-dose="-1" aria-label="Meno dosi">${icon('minus')}</button><output id="dose">×1</output><button type="button" data-dose="1" aria-label="Più dosi">${icon('plus')}</button></div>`}</div>
-        ${T.raw > 0 ? html`<ul class="ings" id="ings"></ul>` : html`<div class="empty"><p>Aggiungi gli ingredienti per vedere kcal e macro.</p><a class="btn" href="${paths.edit(r.id)}">Aggiungi gli ingredienti</a></div>`}
+      <section aria-labelledby="h-ing"><div class="h-row"><h2 id="h-ing">Ingredienti</h2>${T.raw > 0 && html`<div id="serve">${servingsStepper(r, s.factor)}</div>`}</div>
+        ${T.raw > 0 ? html`<ul class="ings" id="ings"></ul>${!r.people && html`<p class="help"><a href="${paths.edit(r.id)}">Scrivi per quante persone è</a>, così le dosi si calcolano da sole.</p>`}` : html`<div class="empty"><p>Aggiungi gli ingredienti per vedere kcal e macro.</p><a class="btn" href="${paths.edit(r.id)}">Aggiungi gli ingredienti</a></div>`}
       </section>
       ${steps.length ? html`<section aria-labelledby="h-steps"><h2 id="h-steps">Procedimento</h2>${steps.length > 1 ? html`<ol class="steps">${steps.map((x) => html`<li>${x}</li>`)}</ol>` : html`<p>${steps[0]}</p>`}</section>` : ''}
       ${r.notes && html`<section aria-labelledby="h-notes"><h2 id="h-notes">Note</h2><p class="pre">${r.notes}</p></section>`}
       ${r.url && html`<p><a class="btn" href="${r.url}" target="_blank" rel="noopener noreferrer">${icon('external-link')} Apri la ricetta originale</a></p>`}
-      ${r.cooked_on && html`<p class="muted">Fatta il ${longDate(r.cooked_on)}</p>`}
+      ${r.status === 'done' && html`<section aria-labelledby="h-diary"><div class="h-row"><h2 id="h-diary" tabindex="-1">Diario</h2><button type="button" class="btn" data-again>${icon('plus')} L’ho rifatta</button></div><p class="muted">${timesText(r)}. Tocca una riga per cambiare data, voto o nota.</p><div id="diary">${diaryRows(r)}</div></section>`}
     </div>`;
   const $ = (q) => el.querySelector(q);
 
@@ -113,13 +117,14 @@ export default function dish(el, { id, query }) {
   }
 
   /* ---------- Ingredienti e dosi ---------- */
-  const DOSES = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8, 10];
   const paintIngs = () => {
+    if ($('#cook')) $('#cook').href = paths.cook(r.id, s.factor);
+    if ($('#shop-l')) $('#shop-l').textContent = inShopping(r.id) ? 'Nella spesa' : 'Alla spesa';
     if (!$('#ings')) return;
-    $('#dose').textContent = `×${num(s.dose, 2)}`;
+    $('#serve output').textContent = servingsLabel(r, s.factor);
     $('#ings').innerHTML = html`${r.ingredients.map((i) => {
-      const f = store.foodById.get(i.food_id), g = i.grams * s.dose;
-      const pcs = f.piece_g ? Math.round((g / f.piece_g) * 2) / 2 : 0;
+      const f = store.foodById.get(i.food_id), g = i.grams * s.factor;
+      const pcs = pieces(f, g);
       return html`<li><span>${f.name}${pcs >= 0.5 ? html` <small>circa ${num(pcs, 1)} pz</small>` : ''}</span><small>${num((f.per100.kcal * g) / 100)} kcal</small><b>${num(g, g < 10 ? 1 : 0)} g</b></li>`;
     })}`;
   };
@@ -137,28 +142,38 @@ export default function dish(el, { id, query }) {
   }
 
   if (r.status === 'done') ratingPicker($('#rating'), r.rating, async (rating) => {
+    const { id: cookId, ...cook } = r.rated;
     try {
-      await actions.setStatus(r.id, { status: r.status, cooked_on: r.cooked_on, rating });
+      await actions.saveCook(cookId, { ...cook, rating });
       toast(rating ? 'Voto salvato' : 'Voto tolto');
     } catch (e) { toast(e.message, { error: true }); }
-    if (el.isConnected) redraw(r.id, rating ? '.stars :checked' : '.stars input'); // se non si è salvato, torna il voto di prima
+    if (el.isConnected) redraw(r.id, '.stars :checked, .stars input'); // se non si è salvato, torna il voto di prima
   });
 
-  async function changeStatus(state) {
-    await actions.setStatus(r.id, state);
-    go(paths.dish(d.id, r.id), { replace: true });
+  /** Aggiunge o modifica una volta nel diario. */
+  async function openCook(cook) {
+    const done = await cookSheet(r, cook);
+    if (!done || !el.isConnected) return;
+    redraw(r.id, '#h-diary');
+    if (done === 'deleted') return;
+    if (done.first) toast('Spostata nelle ricette', { action: 'Annulla', onAction: async () => {
+      try { await actions.deleteCook(done.id); go(paths.dish(d.id, r.id), { replace: true }); } catch (e) { toast(e.message, { error: true }); }
+    } });
+    else toast(cook ? 'Diario aggiornato' : 'Aggiunta al diario');
   }
-  function askDone() {
-    const w = sheet('L’hai fatta!', html`<form><label class="field"><span>Quando?</span><input type="date" id="when" value="${today()}" max="${today()}"></label><div class="field"><span>Com’è venuta? <small>facoltativo</small></span><div id="first-rating"></div></div><div class="actions"><button type="button" class="btn" data-close>Annulla</button><button class="btn primary" data-busy="Salvo…">Sposta nelle ricette</button></div></form>`);
-    const picker = ratingPicker(w.querySelector('#first-rating'), null);
-    w.querySelector('form').onsubmit = (e) => {
-      e.preventDefault();
-      busy(w.querySelector('.primary'), async () => {
-        await changeStatus({ status: 'done', cooked_on: w.querySelector('#when').value || null, rating: picker.value() });
-        w.close();
-        toast('Spostata nelle ricette', { action: 'Annulla', onAction: () => changeStatus({ status: 'todo' }).catch((err) => toast(err.message, { error: true })) });
-      });
-    };
+  function openShop() {
+    const was = inShopping(r.id);
+    let factor = was ?? s.factor;
+    const w = sheet(was ? 'Nella spesa' : 'Aggiungi alla spesa', html`<p>${r.people ? 'Per quante persone cucini?' : 'Quante dosi fai?'}</p><div class="center">${servingsStepper(r, factor)}</div>
+      <p class="muted small">Gli ingredienti uguali di ricette diverse si sommano.</p>
+      <div class="actions">${was ? html`<button type="button" class="btn is-danger" data-unshop>Togli</button>` : html`<button type="button" class="btn" data-close>Annulla</button>`}<button type="button" class="btn primary" data-ok>${was ? 'Aggiorna' : 'Aggiungi'}</button></div>`);
+    const end = (text) => { w.close(); s.factor = factor; paintIngs(); toast(text, { action: 'Vedi lista', onAction: () => go(paths.shopping()) }); };
+    w.addEventListener('click', (e) => {
+      const serve = e.target.closest('[data-serve]');
+      if (serve) { factor = stepFactor(r, factor, +serve.dataset.serve); w.querySelector('output').textContent = servingsLabel(r, factor); }
+      else if (e.target.closest('[data-ok]')) { actions.shopRecipe(r.id, factor); end(was ? 'Spesa aggiornata' : 'Aggiunta alla spesa'); }
+      else if (e.target.closest('[data-unshop]')) { actions.shopRecipe(r.id, null); end('Tolta dalla spesa'); }
+    });
   }
   function openTags() {
     const w = sheet('Tag', html`<div id="picker"></div><div class="actions sticky"><button type="button" class="btn" data-close>Annulla</button><button type="button" class="btn primary" data-busy="Salvo…" data-save>Salva i tag</button></div>`);
@@ -186,12 +201,15 @@ export default function dish(el, { id, query }) {
   }
 
   el.addEventListener('click', (e) => {
-    const v = e.target.closest('[data-variant]'), dose = e.target.closest('[data-dose]');
+    const v = e.target.closest('[data-variant]'), serve = e.target.closest('[data-serve]'), cook = e.target.closest('[data-cook]');
     if (e.target.closest('[data-back]')) back(home);
     else if (e.target.closest('[data-menu]')) openMenu();
     else if (e.target.closest('[data-tags]')) openTags();
-    else if (e.target.closest('[data-done]')) askDone();
-    else if (dose) { s.dose = DOSES[Math.max(0, Math.min(DOSES.length - 1, DOSES.indexOf(s.dose) + +dose.dataset.dose))]; paintIngs(); }
+    else if (e.target.closest('[data-done], [data-again]')) openCook();
+    else if (cook) openCook(r.cooks.find((c) => c.id === cook.dataset.cook));
+    else if (e.target.closest('[data-alldiary]')) { $('#diary').innerHTML = diaryRows(r, true); }
+    else if (e.target.closest('[data-shop]')) openShop();
+    else if (serve) { s.factor = stepFactor(r, s.factor, +serve.dataset.serve); paintIngs(); }
     else if (v && v.dataset.variant !== r.id) {
       redraw(v.dataset.variant, '[data-variant][aria-pressed="true"]');
     }

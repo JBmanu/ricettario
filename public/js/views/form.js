@@ -7,10 +7,11 @@ import { go, back, canGoBack } from '../router.js';
 import { ROUTE, paths } from '../paths.js';
 import { tagPicker } from '../tags.js';
 import { ratingPicker } from '../rating.js';
-import { foodSheet } from './foods.js';
+import { foodSheet } from '../food-sheet.js';
+import { finderButtons, onFinder } from '../finder.js';
 
 /** Campi semplici: l'id nella pagina è anche il nome del dato e quello usato dalle regole in domain.js. */
-const FIELDS = ['variant', 'category', 'cooked_on', 'parts', 'final_g', 'steps', 'notes', 'url'];
+const FIELDS = ['variant', 'category', 'cooked_on', 'people', 'final_g', 'steps', 'notes', 'url'];
 
 export default function form(el, { name, id, query }) {
   const edit = name === ROUTE.edit ? store.recipeById.get(id) : null;
@@ -19,12 +20,12 @@ export default function form(el, { name, id, query }) {
   const src = edit || from;
   const initial = () => ({
     id: edit?.id || newId(),
-    status: src?.status || (query.get('status') === 'todo' ? 'todo' : 'done'),
+    status: query.get('status') === 'todo' || from?.status === 'todo' ? 'todo' : 'done', cookId: newId(),
     dishId: src?.dish_id || null, dishName: src?.dish.name || '', category: src?.dish.category || query.get('cat') || '',
     variant: edit ? edit.variant : from ? '' : DEFAULT_VARIANT,
-    cooked_on: edit ? edit.cooked_on || '' : today(), rating: edit?.rating ?? null,
+    cooked_on: today(), rating: null,
     ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams) })) : [],
-    parts: decimal(src?.parts), final_g: decimal(src?.final_g), steps: src?.steps || '', notes: edit?.notes || '', url: edit?.url || '',
+    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src?.steps || '', notes: edit?.notes || '', url: edit?.url || '',
     tags: edit ? edit.tagList.map(({ kind, name: n }) => ({ kind, name: n })) : [],
   });
 
@@ -32,6 +33,7 @@ export default function form(el, { name, id, query }) {
   const key = `bozza:${edit ? edit.id : from ? `da-${from.id}` : 'nuova'}`;
   const draft = local.get(key);
   let f = draft || initial();
+  f.people ??= f.parts ?? ''; f.cookId ??= newId(); // bozza scritta prima dell'ultimo aggiornamento
   f.ingredients = f.ingredients.filter((i) => store.foodById.has(i.food_id));
   let photo = null; // { full, thumb } nuova, 'remove', oppure null se invariata
   let saved = false, timer;
@@ -41,21 +43,22 @@ export default function form(el, { name, id, query }) {
     <header class="formbar"><button type="button" class="icon-btn" data-back aria-label="Indietro">${icon('chevron-left')}</button><h1>${edit ? 'Modifica ricetta' : from ? `Variante di ${from.dish.name}` : 'Nuova ricetta'}</h1></header>
     <div class="wrap">
       ${draft && html`<div class="draft"><p>Ho ripreso quello che avevi lasciato a metà.</p><button type="button" class="btn" data-restart>Ricomincia</button></div>`}
-      <fieldset class="seg"><legend class="sr">Stato</legend>
-        ${Object.entries(STATUS).map(([k, v]) => html`<label><input type="radio" name="status" value="${k}" ${f.status === k ? 'checked' : ''}><span>${icon(k === 'done' ? 'check' : v.icon)} ${v.label}</span></label>`)}</fieldset>
+      ${!edit && html`<fieldset class="seg"><legend class="sr">Stato</legend>
+        ${Object.entries(STATUS).map(([k, v]) => html`<label><input type="radio" name="status" value="${k}" ${f.status === k ? 'checked' : ''}><span>${icon(k === 'done' ? 'check' : v.icon)} ${v.label}</span></label>`)}</fieldset>`}
       <div class="field"><label for="dish">Piatto</label><input id="dish" value="${f.dishName}" maxlength="${LIMITS.name}" placeholder="es. Tiramisù" aria-describedby="dish-help dish-err"><p class="help" id="dish-help"></p><p class="error" id="dish-err" role="alert"></p></div>
       <div class="field"><label for="variant">Variante</label><input id="variant" value="${f.variant}" maxlength="${LIMITS.name}" placeholder="es. Fit" autocomplete="off" aria-describedby="variant-err"><div class="chips">${VARIANTS.map((v) => chip({ label: v, attrs: html`data-var="${v}"` }))}</div><p class="error" id="variant-err" role="alert"></p></div>
       <div class="two"><div class="field"><label for="category">Categoria</label><select id="category" aria-describedby="category-err"><option value="">Scegli…</option>${CATEGORIES.map((c) => html`<option value="${c.id}" ${c.id === f.category ? 'selected' : ''}>${c.label}</option>`)}</select><p class="error" id="category-err" role="alert"></p></div>
-        <div class="field" id="when-box"><label for="cooked_on">Fatta il</label><input type="date" id="cooked_on" value="${f.cooked_on}" max="${today()}"></div></div>
-      <div class="field" id="rating-box"><span>Voto <small>facoltativo</small></span><div id="rating"></div></div>
+        ${!edit && html`<div class="field" id="when-box"><label for="cooked_on">Fatta il</label><input type="date" id="cooked_on" value="${f.cooked_on}" max="${today()}"></div>`}</div>
+      ${!edit && html`<div class="field" id="rating-box"><span>Voto <small>facoltativo</small></span><div id="rating"></div></div>`}
 
       <section aria-labelledby="fi"><h2 id="fi">Ingredienti</h2>
+        <div class="field people"><label for="people">Dosi per quante persone? <small>facoltativo</small></label><input id="people" inputmode="numeric" value="${f.people}" placeholder="es. 4" autocomplete="off" aria-describedby="people-err"><p class="error" id="people-err" role="alert"></p></div>
         <ul class="edit-ings" id="ings"></ul>
         <div class="field addfood"><label for="food" class="sr">Aggiungi un ingrediente</label>${icon('search')}<input id="food" placeholder="Aggiungi un ingrediente" enterkeyhint="done"></div>
+        ${finderButtons()}
         <p class="error" id="ingredients-err" role="alert"></p>
         <div class="live" id="live" role="status"></div>
-        <div class="two"><div class="field"><label for="parts">Parti <small>facoltativo</small></label><input id="parts" inputmode="numeric" value="${f.parts}" placeholder="es. 8" autocomplete="off" aria-describedby="parts-err"><p class="error" id="parts-err" role="alert"></p></div>
-          <div class="field"><label for="final_g">Peso da cotto <small>facoltativo</small></label><span class="unit"><input id="final_g" inputmode="decimal" value="${f.final_g}" autocomplete="off" aria-describedby="final_g-help final_g-err"><em>g</em></span><p class="error" id="final_g-err" role="alert"></p></div></div>
+        <div class="field"><label for="final_g">Peso da cotto <small>facoltativo</small></label><span class="unit"><input id="final_g" inputmode="decimal" value="${f.final_g}" autocomplete="off" aria-describedby="final_g-help final_g-err"><em>g</em></span><p class="error" id="final_g-err" role="alert"></p></div>
         <p class="help" id="final_g-help">Pesala a fine cottura: evapora acqua, quindi 100 g di piatto pronto hanno più kcal di 100 g a crudo.</p></section>
 
       <section><h2><label for="steps">Procedimento</label></h2><textarea id="steps" rows="6" placeholder="Un passaggio per riga">${f.steps}</textarea></section>
@@ -138,7 +141,9 @@ export default function form(el, { name, id, query }) {
     },
   });
 
-  ratingPicker($('#rating'), f.rating, (v) => { f.rating = v; keep(); });
+  onFinder(el, () => $('#food').value.trim(), (foodId) => addFood(foodId));
+
+  if (!edit) ratingPicker($('#rating'), f.rating, (v) => { f.rating = v; keep(); });
   const picker = tagPicker($('#tags'), f.tags, (tags) => { f.tags = tags; keep(); });
 
   /* ---------- Foto ---------- */
@@ -149,7 +154,9 @@ export default function form(el, { name, id, query }) {
   };
 
   /* ---------- Eventi ---------- */
-  const statusUI = () => { $('#when-box').hidden = $('#rating-box').hidden = f.status !== 'done'; };
+  const statusUI = () => {
+    if (edit) return; // voto e date si cambiano dal diario
+    $('#when-box').hidden = $('#rating-box').hidden = f.status !== 'done'; };
   el.addEventListener('input', (e) => {
     const t = e.target;
     if (FIELDS.includes(t.id)) f[t.id] = t.value;
@@ -202,8 +209,9 @@ export default function form(el, { name, id, query }) {
     f.tags = picker.value();
 
     const { value, errors } = validateRecipe({
-      dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant, status: f.status, cooked_on: f.cooked_on, rating: f.rating,
-      parts: readNum(f.parts), final_g: readNum(f.final_g), steps: f.steps, notes: f.notes, url: f.url, tags: f.tags,
+      dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant,
+      cook: !edit && f.status === 'done' ? { id: f.cookId, cooked_on: f.cooked_on, rating: f.rating } : null,
+      people: readNum(f.people), final_g: readNum(f.final_g), steps: f.steps, notes: f.notes, url: f.url, tags: f.tags,
       ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: readNum(i.g) })),
     });
     let first = null;

@@ -10,7 +10,7 @@ export const APP = {
   locale: 'it-IT',
 };
 
-/** I due stati di una ricetta. `path` è la pagina che li elenca. */
+/** I due stati di una ricetta, ricavati dal diario: è fatta se l'hai cucinata almeno una volta. `path` è la pagina che li elenca. */
 export const STATUS = {
   done: { label: 'L’ho fatta', title: 'Ricette', icon: 'book-open', path: '', add: 'Aggiungi una ricetta', saved: 'Ricetta salvata', empty: 'Qui trovi solo le ricette che hai fatto davvero. Aggiungi la prima.' },
   todo: { label: 'Da provare', title: 'Da provare', icon: 'bookmark', path: 'provare', add: 'Salva una ricetta da provare', saved: 'Salvata tra quelle da provare', empty: 'Hai visto una ricetta che ti ispira? Salvala qui: bastano il nome e il link.' },
@@ -44,18 +44,19 @@ export const TAG_KINDS = [
 ];
 
 /**
- * Nutrienti per 100 g. Per aggiungerne uno (es. calcio) basta una riga qui:
- *   { key: 'calcium', label: 'Calcio', unit: 'mg', dec: 0, max: 5000 },
+ * Nutrienti per 100 g. Per aggiungerne uno (es. calcio) basta una riga qui. `off` è il nome in Open Food Facts,
+ * dove tutto è in grammi (`offScale: 1000` per averlo in mg):
+ *   { key: 'calcium', label: 'Calcio', unit: 'mg', dec: 0, max: 5000, off: 'calcium_100g', offScale: 1000 },
  */
 export const NUTRIENTS = [
-  { key: 'kcal', label: 'Energia', unit: 'kcal', dec: 0, max: 900, required: true },
-  { key: 'protein', label: 'Proteine', unit: 'g', dec: 1, max: 100, required: true, macro: true },
-  { key: 'carbs', label: 'Carboidrati', unit: 'g', dec: 1, max: 100, required: true, macro: true },
-  { key: 'sugars', label: 'di cui zuccheri', unit: 'g', dec: 1, max: 100, parent: 'carbs' },
-  { key: 'fat', label: 'Grassi', unit: 'g', dec: 1, max: 100, required: true, macro: true },
-  { key: 'satfat', label: 'di cui saturi', unit: 'g', dec: 1, max: 100, parent: 'fat' },
-  { key: 'fiber', label: 'Fibre', unit: 'g', dec: 1, max: 100 },
-  { key: 'salt', label: 'Sale', unit: 'g', dec: 2, max: 100 },
+  { key: 'kcal', label: 'Energia', unit: 'kcal', dec: 0, max: 900, required: true, off: 'energy-kcal_100g' },
+  { key: 'protein', label: 'Proteine', unit: 'g', dec: 1, max: 100, required: true, macro: true, off: 'proteins_100g' },
+  { key: 'carbs', label: 'Carboidrati', unit: 'g', dec: 1, max: 100, required: true, macro: true, off: 'carbohydrates_100g' },
+  { key: 'sugars', label: 'di cui zuccheri', unit: 'g', dec: 1, max: 100, parent: 'carbs', off: 'sugars_100g' },
+  { key: 'fat', label: 'Grassi', unit: 'g', dec: 1, max: 100, required: true, macro: true, off: 'fat_100g' },
+  { key: 'satfat', label: 'di cui saturi', unit: 'g', dec: 1, max: 100, parent: 'fat', off: 'saturated-fat_100g' },
+  { key: 'fiber', label: 'Fibre', unit: 'g', dec: 1, max: 100, off: 'fiber_100g' },
+  { key: 'salt', label: 'Sale', unit: 'g', dec: 2, max: 100, off: 'salt_100g' },
 ];
 
 export const MACROS = NUTRIENTS.filter((n) => n.macro);
@@ -68,12 +69,18 @@ export const RATINGS = ['Da non rifare', 'Così così', 'Buona', 'Molto buona', 
 
 export const DEFAULT_VARIANT = VARIANTS[0];
 
-/** In quante parti dividere se la ricetta non lo dice. */
+/** In quante parti dividere se la ricetta non dice per quante persone è. */
 export const DEFAULT_PARTS = 4;
 
-export const LIMITS = { name: 80, tag: 40, url: 2000, steps: 20000, notes: 5000, ingredients: 100, tags: 40, grams: 100000, parts: 1000 };
+export const LIMITS = { name: 80, tag: 40, url: 2000, steps: 20000, notes: 5000, diary: 1000, ingredients: 100, tags: 40, grams: 100000, parts: 1000 };
 
 /** Foto: lato massimo e miniatura in pixel; `maxChars` è il totale in base64 (una riga di D1 arriva a 2 MB). */
 export const PHOTO = { size: 1200, thumb: 228, maxFullChars: 900_000, maxChars: 1_400_000 };
+
+/** Ingredienti che non si comprano: non finiscono nella lista della spesa. */
+export const NOT_SHOPPED = ['Acqua'];
+
+/** Fonte dei dati online, da citare per licenza. */
+export const CATALOG = { name: 'Open Food Facts', url: 'https://it.openfoodfacts.org' };
 
 export const MESSAGES = { login: 'Sessione scaduta. Accedi di nuovo per continuare.' };

@@ -4,6 +4,7 @@ import { store, kcal100, photoUrl } from '../store.js';
 import { html, icon, num, byName, sheet, searchBar, onSearch, matcher, chip, chipGroup } from '../ui.js';
 import { paths } from '../paths.js';
 import { ratingText } from '../rating.js';
+import { resumeBanner, endCooking } from './cook.js';
 import { silent } from '../router.js';
 
 const SORTS = { recenti: 'Più recenti', voto: 'Voto più alto', nome: 'Dalla A alla Z', kcal: 'Meno kcal', proteine: 'Più proteine' };
@@ -31,6 +32,7 @@ export default function list(el, { query }, status) {
       <div class="cats" role="group" aria-label="Categorie"></div>
     </header>
     <div class="wrap">
+      ${resumeBanner()}
       <div class="active" id="active"></div>
       <p class="count" id="count" role="status"></p>
       <ul class="dishes" id="results"></ul>
@@ -133,6 +135,7 @@ export default function list(el, { query }, status) {
     if (cat) { f.cat = f.cat === cat.dataset.cat ? '' : cat.dataset.cat; sync(); draw(); el.querySelector(`[data-cat="${cat.dataset.cat}"]`).focus(); }
     else if (un) { f.tags.delete(un.dataset.untag); sync(); draw(); }
     else if (e.target.closest('[data-filter]')) openFilters();
+    else if (e.target.closest('[data-endcook]')) { endCooking(); e.target.closest('.resume').remove(); }
     else if (e.target.closest('[data-reset]')) { f.q = ''; f.tags.clear(); $('#q').value = ''; sync(); draw(); }
   });
   draw();

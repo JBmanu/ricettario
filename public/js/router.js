@@ -26,6 +26,7 @@ export function start(cb) {
 
 function show(restore) {
   closeSheets();
+  document.dispatchEvent(new Event('leave-page')); // chi tiene acceso qualcosa (schermo, ascoltatori) lo spegne
   if (current) scrolls.set(current.i, scrollY);
   current = { i: history.state.i, hash: location.hash };
   if (!restore) scrolls.delete(current.i);

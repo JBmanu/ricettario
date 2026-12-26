@@ -1,10 +1,11 @@
 /**
  * Genera i file che ripetono dati già scritti altrove (nome, colori, icone, elenco file):
  *   public/index.html, public/manifest.webmanifest, public/sw-files.js, public/icons/*.png, public/favicon.ico
+ *   public/icons/sprite.svg (solo le icone nominate nel codice), public/vendor/ (lettore di codici a barre)
  * Fonti: public/js/config.js, public/css/theme.css, templates/index.html, assets/icona.png.
  * Parte da solo con `npm run dev` e `npm run deploy`. Con --check controlla soltanto (lo usano i test).
  */
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -95,10 +96,22 @@ if (!check) {
   mkdirSync(at('public/icons'), { recursive: true });
   for (const i of ICONS) writeFileSync(at('public/icons', i.file), await draw(i));
   writeFileSync(at('public/favicon.ico'), ico(await Promise.all(ICO_SIZES.map(async (size) => ({ size, data: await draw({ size, crop: size < 48 && 'face' }) })))));
+  mkdirSync(at('public/vendor'), { recursive: true });
+  copyFileSync(at('node_modules/barcode-detector/dist/iife/ponyfill.js'), at('public/vendor/barcode-detector.js'));
+  copyFileSync(at('node_modules/zxing-wasm/dist/reader/zxing_reader.wasm'), at('public/vendor/zxing_reader.wasm'));
   console.log('Icone generate da assets/icona.png');
 }
 
-const TEXTS = { 'public/index.html': indexHtml, 'public/manifest.webmanifest': manifest, 'public/sw-files.js': shell };
+/** Icone Lucide nominate nel codice: usarne una nuova non richiede altro. */
+function sprite() {
+  const dir = at('node_modules/lucide-static/icons'), have = new Set(readdirSync(dir).map((f) => f.replace('.svg', '')));
+  const code = readdirSync(at('public/js'), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => readFileSync(at('public/js', f), 'utf8')).join('\n');
+  const names = [...new Set([...code.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1]))].filter((n) => have.has(n)).sort();
+  const symbol = (n) => `<symbol id="${n}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${readFileSync(path.join(dir, `${n}.svg`), 'utf8').match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].replace(/\n */g, '')}</symbol>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"><!-- Generato da npm run build. Icone Lucide, licenza ISC: lucide.dev -->\n${names.map(symbol).join('\n')}\n</svg>\n`;
+}
+
+const TEXTS = { 'public/index.html': indexHtml, 'public/manifest.webmanifest': manifest, 'public/sw-files.js': shell, 'public/icons/sprite.svg': sprite };
 let old = 0;
 for (const [file, make] of Object.entries(TEXTS)) {
   const text = make();

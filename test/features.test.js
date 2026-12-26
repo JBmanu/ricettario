@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { shoppingList, applyShopping } from '../public/js/shopping.js';
+import { mentioned } from '../public/js/cooking.js';
+import { fromProduct } from '../src/openfoodfacts.js';
+
+const foods = new Map([['u', { id: 'u', name: 'Uova intere', piece_g: 55 }], ['z', { id: 'z', name: 'Zucchero' }], ['a', { id: 'a', name: 'Acqua' }]]);
+const recipes = new Map([
+  ['1', { id: '1', people: 4, ingredients: [{ food_id: 'u', grams: 100 }, { food_id: 'z', grams: 50 }, { food_id: 'a', grams: 500 }] }],
+  ['2', { id: '2', people: 2, ingredients: [{ food_id: 'u', grams: 60 }] }],
+]);
+const base = () => ({ recipes: [{ recipe_id: '1', factor: 1.5 }, { recipe_id: '2', factor: 1 }], checks: [], extras: [] });
+
+test('la spesa somma gli ingredienti uguali e salta l’acqua', () => {
+  const l = shoppingList(base(), recipes, foods);
+  assert.deepEqual(l.items.map((i) => [i.food.id, i.grams]), [['u', 210], ['z', 75]]);
+  assert.equal(l.left, 2);
+});
+test('una spunta decade se poi ne serve di più', () => {
+  const s = base();
+  applyShopping(s, 'PUT', 'shopping-checks/u', { grams: 210 });
+  assert.equal(shoppingList(s, recipes, foods).left, 1);
+  applyShopping(s, 'PUT', 'shopping-recipes/2', { factor: 2 });
+  assert.equal(shoppingList(s, recipes, foods).left, 2);
+  assert.equal(s.recipes.length, 2);
+  applyShopping(s, 'DELETE', 'shopping-recipes/2');
+  assert.equal(shoppingList(s, recipes, foods).left, 1);
+  applyShopping(s, 'DELETE', 'shopping/all');
+  assert.deepEqual(s, { recipes: [], checks: [], extras: [] });
+});
+test('ingredienti nominati nel passaggio, anche al plurale', () => {
+  const list = ['Tuorlo', 'Zucchero', 'Latte intero', 'Insalata lattuga', 'Savoiardi', 'Uova intere'].map((name) => ({ name }));
+  assert.deepEqual(mentioned('Monta i tuorli con lo zucchero.', list).map((f) => f.name), ['Tuorlo', 'Zucchero']);
+  assert.deepEqual(mentioned('Versa il latte', list).map((f) => f.name), ['Latte intero']);
+  assert.deepEqual(mentioned('Inforna', list), []);
+});
+
+/* Risposte vere di Open Food Facts, ridotte ai campi usati (26/12/2026). */
+const barilla = { code: '8076800195057', product_name: 'Spaghetti Nº5', product_name_it: 'Spaghetti n.5', brands: 'Barilla, BARILLA NORGE ASbarilla', quantity: '500 g', product_quantity_unit: 'g', data_quality_errors_tags: [],
+  nutriments: { 'energy-kcal_100g': 359, energy_100g: 1521, proteins_100g: 13, carbohydrates_100g: 71, sugars_100g: 3.5, fat_100g: 2, 'saturated-fat_100g': 0.5, fiber_100g: 3, salt_100g: 0.01 } };
+const cocco = { code: '3560071006846', product_name: 'Jugo de coco', product_name_it: 'Latte di cocco', brands: ['xx:Carrefour'], nutriments: { 'energy-kcal_100g': 175, fat_100g: 18, 'saturated-fat_100g': 15, carbohydrates_100g: 2.9, sugars_100g: 1, proteins_100g: 0, salt_100g: 0.05 } };
+
+test('prodotto completo', () => {
+  const p = fromProduct(barilla);
+  assert.equal(p.name, 'Spaghetti n.5 Barilla');
+  assert.deepEqual(p.per100, { kcal: 359, protein: 13, carbs: 71, sugars: 3.5, fat: 2, satfat: 0.5, fiber: 3, salt: 0.01 });
+  assert.deepEqual([p.complete, p.warnings], [true, []]);
+});
+test('risultato della ricerca: nome italiano e marca', () => assert.equal(fromProduct(cocco).name, 'Latte di cocco Carrefour'));
+test('dati mancanti, incoerenti o solo in kJ', () => {
+  const miss = fromProduct({ code: '1', product_name: 'X', nutriments: {} });
+  assert.equal(miss.complete, false);
+  assert.match(miss.warnings[0], /mancano/);
+  assert.equal(fromProduct({ ...barilla, nutriments: { ...barilla.nutriments, 'energy-kcal_100g': undefined } }).per100.kcal, 363.53);
+  assert.match(fromProduct({ ...barilla, nutriments: { ...barilla.nutriments, 'energy-kcal_100g': 1521 } }).warnings.join(), /impossibile/);
+  assert.match(fromProduct({ ...barilla, nutriments: { ...barilla.nutriments, 'energy-kcal_100g': 90 } }).warnings.join(), /non tornano/);
+  assert.match(fromProduct({ ...barilla, product_quantity_unit: 'ml' }).warnings.join(), /100 ml/);
+});

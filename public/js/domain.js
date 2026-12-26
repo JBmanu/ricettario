@@ -2,7 +2,7 @@
  * REGOLE CENTRALI, usate sia dal sito sia dal server: così il modulo e il database
  * accettano esattamente le stesse cose, con gli stessi messaggi.
  */
-import { CATEGORIES, TAG_KINDS, NUTRIENTS, STATUS, RATINGS, LIMITS, DEFAULT_VARIANT } from './config.js';
+import { CATEGORIES, TAG_KINDS, NUTRIENTS, RATINGS, LIMITS, DEFAULT_VARIANT } from './config.js';
 
 const byId = (list) => { const m = new Map(list.map((x) => [x.id, x])); return (id) => m.get(id); };
 export const category = byId(CATEGORIES);
@@ -70,7 +70,9 @@ export function validateFood(raw) {
   }
   if (per100.protein + per100.carbs + per100.fat > 100.5) c.fail('protein', 'Proteine, carboidrati e grassi insieme superano 100 g: controlla i numeri.');
   const piece_g = c.number('piece_g', raw?.piece_g, { over: 0, max: LIMITS.grams, message: 'Il peso di un pezzo deve essere un numero maggiore di 0.' });
-  return { value: { name, piece_g, per100 }, errors: c.errors };
+  const barcode = raw?.barcode ? String(raw.barcode) : null;
+  if (barcode && !validBarcode(barcode)) c.fail('barcode', 'Il codice a barre non è valido.');
+  return { value: { name, piece_g, per100, barcode, source: c.text('source', raw?.source, LIMITS.name) || null }, errors: c.errors };
 }
 
 export function validateRecipe(raw) {
@@ -79,38 +81,54 @@ export function validateRecipe(raw) {
   const value = {
     dish: { id: r.dish?.id || null, name: c.text('dish', r.dish?.name, LIMITS.name, 'Scrivi il nome del piatto.'), category: r.dish?.category },
     variant: c.text('variant', r.variant, LIMITS.name, `Dai un nome alla variante, es. ${DEFAULT_VARIANT}.`),
-    status: r.status,
-    cooked_on: null,
-    rating: null,
     ingredients: c.list('ingredients', r.ingredients, LIMITS.ingredients, 'ingredienti').map((i, n) => ({
       food_id: String(i?.food_id),
       grams: c.number(`ingredients.${n}`, i?.grams ?? NaN, { over: 0, max: LIMITS.grams, message: 'Scrivi i grammi di ogni ingrediente, o toglilo.' }),
     })),
-    parts: c.number('parts', r.parts, { min: 1, max: LIMITS.parts, message: `Scrivi un numero da 1 a ${LIMITS.parts}.` }),
+    people: c.number('people', r.people, { min: 1, max: LIMITS.parts, message: `Scrivi un numero da 1 a ${LIMITS.parts}.` }),
     final_g: c.number('final_g', r.final_g, { over: 0, max: LIMITS.grams, message: 'Scrivi un peso maggiore di 0.' }),
     steps: c.text('steps', r.steps, LIMITS.steps),
     notes: c.text('notes', r.notes, LIMITS.notes),
     url: c.text('url', cleanUrl(r.url), LIMITS.url),
     tags: tagList(c, r.tags),
   };
-  if (value.parts) value.parts = Math.round(value.parts);
+  if (value.people) value.people = Math.round(value.people);
   if (!category(value.dish.category)) c.fail('category', 'Scegli una categoria.');
   if (value.url && !(/^https?:\/\/\S+$/i.test(value.url) && URL.canParse(value.url))) c.fail('url', 'Questo link non è valido: copialo di nuovo dal browser.');
-  const st = validateStatus(r);
-  c.errors.push(...st.errors);
-  Object.assign(value, st.value);
+  value.cook = null; // prima riga del diario, solo quando salvi una ricetta già fatta
+  if (r.cook) {
+    const k = validateCook(r.cook);
+    c.errors.push(...k.errors);
+    value.cook = { id: String(r.cook.id), ...k.value };
+  }
   return { value, errors: c.errors };
 }
 
-export function validateStatus(raw) {
+/** Una volta nel diario. */
+export function validateCook(raw) {
   const c = checker();
-  if (!Object.hasOwn(STATUS, raw?.status ?? '')) c.fail('status', 'Stato non valido.');
-  const done = raw?.status === 'done'; // data e voto hanno senso solo se è stata fatta
-  const cooked_on = (done && raw.cooked_on) || null;
-  const rating = (done && raw.rating) || null;
-  if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= RATINGS.length)) c.fail('rating', `Il voto va da 1 a ${RATINGS.length}.`);
+  const cooked_on = raw?.cooked_on || null, rating = raw?.rating || null;
   if (cooked_on && !(/^\d{4}-\d{2}-\d{2}$/.test(cooked_on) && !Number.isNaN(Date.parse(cooked_on)))) c.fail('cooked_on', 'Data non valida.');
-  return { value: { status: raw?.status, cooked_on, rating }, errors: c.errors };
+  if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= RATINGS.length)) c.fail('rating', `Il voto va da 1 a ${RATINGS.length}.`);
+  return { value: { cooked_on, rating, note: c.text('note', raw?.note, LIMITS.diary) }, errors: c.errors };
+}
+
+/** Quanto fare di una ricetta (1 = le sue dosi) e quanto comprare: stessi limiti. */
+export function validateAmount(field, v) {
+  const c = checker();
+  return { value: c.number(field, v ?? NaN, { over: 0, max: LIMITS.grams, message: 'Quantità non valida.' }), errors: c.errors };
+}
+export function validateExtra(raw) {
+  const c = checker();
+  return { value: { name: c.text('name', raw?.name, LIMITS.name, 'Scrivi cosa comprare.'), checked: raw?.checked ? 1 : 0 }, errors: c.errors };
+}
+
+/** Codice EAN/UPC: solo cifre e ultima cifra di controllo giusta, così una lettura sbagliata non passa. */
+export function validBarcode(code) {
+  if (!/^(\d{8}|\d{12,14})$/.test(code)) return false;
+  const digits = [...code].map(Number), check = digits.pop();
+  const sum = digits.reverse().reduce((s, x, i) => s + x * (i % 2 ? 1 : 3), 0);
+  return (10 - (sum % 10)) % 10 === check;
 }
 
 export function validateTag(raw) {

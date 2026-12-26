@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { PHOTO, MESSAGES } from '../public/js/config.js';
-import { norm, validateRecipe, validateFood, validateStatus, validateTag, validateTags } from '../public/js/domain.js';
+import { norm, validateRecipe, validateFood, validateCook, validateAmount, validateExtra, validBarcode, validateTag, validateTags } from '../public/js/domain.js';
+import { lookupBarcode, searchProducts, LookupError } from './openfoodfacts.js';
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -14,6 +15,7 @@ const valid = ({ value, errors }) => { if (errors.length) throw bad(errors[0].me
 const DB_ERRORS = [
   [/no such (table|column)|has no column named/, 'Il database non è aggiornato: lancia “npm run db:migrate” dalla cartella del progetto.', 503],
   [/UNIQUE constraint failed: dishes/, 'Esiste già un piatto con questo nome. Sceglilo dall’elenco per unire le varianti.'],
+  [/UNIQUE constraint failed: foods\.barcode/, 'Questo codice a barre è già di un altro ingrediente.'],
   [/UNIQUE constraint failed: foods/, 'Esiste già un ingrediente con questo nome.'],
   [/UNIQUE constraint failed: tags/, 'Esiste già un tag con questo nome.'],
   [/FOREIGN KEY constraint failed/, 'Un elemento collegato non esiste più o è ancora in uso. Ricarica e riprova.'],
@@ -29,8 +31,9 @@ export default {
       if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
       await authenticate(request, env);
       checkWrite(request, url);
-      return await route(request, env.DB, url);
+      return await route(request, env, url);
     } catch (e) {
+      if (e instanceof LookupError) return json({ error: e.message }, 502);
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       const known = DB_ERRORS.find(([re]) => re.test(e.message));
       if (known) return json({ error: known[1] }, known[2] ?? 409);
@@ -76,11 +79,12 @@ function checkWrite(request, url) {
 
 /* ---------- Rotte ---------- */
 
-async function route(request, db, url) {
+async function route(request, env, url) {
+  const db = env.DB;
   const [, , resource, id, sub] = url.pathname.split('/');
   const m = request.method;
   if (id && !/^[\w-]{1,40}$/.test(id)) throw bad('Identificativo non valido.');
-  const body = m === 'PUT' || m === 'PATCH' ? await request.json().catch(() => { throw bad('Dati non validi.'); }) : null;
+  const body = m === 'PUT' ? await request.json().catch(() => { throw bad('Dati non validi.'); }) : null;
 
   if (resource === 'data' && m === 'GET') return json(await allData(db));
   if (resource === 'recipes' && id) {
@@ -89,7 +93,6 @@ async function route(request, db, url) {
       if (m === 'PUT') return putPhoto(db, id, body);
       if (m === 'DELETE') return remove(db, 'photos', 'recipe_id', id);
     } else if (sub === 'tags' && m === 'PUT') { await db.batch(tagStatements(db, id, valid(validateTags(body.tags)))); return json({ ok: true }); }
-    else if (sub === 'status' && m === 'PATCH') return setStatus(db, id, body);
     else if (!sub && m === 'PUT') return saveRecipe(db, id, body);
     else if (!sub && m === 'DELETE') {
       await db.batch([db.prepare('DELETE FROM recipes WHERE id=?').bind(id), cleanDishes(db)]);
@@ -104,8 +107,35 @@ async function route(request, db, url) {
     if (m === 'PUT') { const t = valid(validateTag(body)); await upsert(db, 'tags', { id, ...t, name_key: norm(t.name) }).run(); return json({ id }); }
     if (m === 'DELETE') return remove(db, 'tags', 'id', id);
   }
+  if (resource === 'cooks' && id) {
+    if (m === 'PUT') return save(upsert(db, 'cooks', { id, recipe_id: String(body.recipe_id), ...valid(validateCook(body)) }));
+    if (m === 'DELETE') return remove(db, 'cooks', 'id', id);
+  }
+  if (resource === 'shopping' && id === 'all' && m === 'DELETE') {
+    await db.batch(['recipes', 'checks', 'extras'].map((t) => db.prepare(`DELETE FROM shopping_${t}`)));
+    return json({ ok: true });
+  }
+  if (resource === 'shopping-recipes' && id) {
+    if (m === 'PUT') return save(upsert(db, 'shopping_recipes', { recipe_id: id, factor: valid(validateAmount('factor', body.factor)) }));
+    if (m === 'DELETE') return remove(db, 'shopping_recipes', 'recipe_id', id);
+  }
+  if (resource === 'shopping-checks' && id) {
+    if (m === 'PUT') return save(upsert(db, 'shopping_checks', { food_id: id, grams: valid(validateAmount('grams', body.grams)) }));
+    if (m === 'DELETE') return remove(db, 'shopping_checks', 'food_id', id);
+  }
+  if (resource === 'shopping-extras' && id) {
+    if (m === 'PUT') return save(upsert(db, 'shopping_extras', { id, ...valid(validateExtra(body)) }));
+    if (m === 'DELETE') return remove(db, 'shopping_extras', 'id', id);
+  }
+  if (resource === 'catalog' && m === 'GET') {
+    if (!id) return json({ products: await searchProducts((url.searchParams.get('q') || '').slice(0, 80), env, url.host) });
+    if (!validBarcode(id)) throw bad('Il codice a barre non è valido.');
+    return json({ product: await lookupBarcode(id, env, url.host) });
+  }
   throw new HttpError(404, 'Non trovato.');
 }
+
+async function save(statement) { await statement.run(); return json({ ok: true }); }
 
 /** `table` e `column` sono sempre scritti nel codice, mai presi dalla richiesta. */
 async function remove(db, table, column, id) {
@@ -114,19 +144,23 @@ async function remove(db, table, column, id) {
 }
 
 async function allData(db) {
-  const [dishes, recipes, ingredients, recipeTags, foods, tags] = (await db.batch([
+  const [dishes, recipes, ingredients, recipeTags, foods, tags, cooks, shopRecipes, shopChecks, shopExtras] = (await db.batch([
     db.prepare('SELECT id, name, category FROM dishes'),
     db.prepare('SELECT r.*, p.version AS photo FROM recipes r LEFT JOIN photos p ON p.recipe_id = r.id ORDER BY r.created_at, r.rowid'),
     db.prepare('SELECT recipe_id, food_id, grams FROM recipe_ingredients ORDER BY recipe_id, position'),
     db.prepare('SELECT recipe_id, tag_id FROM recipe_tags'),
-    db.prepare('SELECT id, name, piece_g, per100 FROM foods'),
+    db.prepare('SELECT id, name, piece_g, per100, barcode, source FROM foods'),
     db.prepare('SELECT id, kind, name FROM tags'),
+    db.prepare('SELECT id, recipe_id, cooked_on, rating, note FROM cooks ORDER BY cooked_on DESC, created_at DESC, rowid DESC'),
+    db.prepare('SELECT recipe_id, factor FROM shopping_recipes ORDER BY rowid'),
+    db.prepare('SELECT food_id, grams FROM shopping_checks'),
+    db.prepare('SELECT id, name, checked FROM shopping_extras ORDER BY rowid'),
   ])).map((r) => r.results);
   const byId = new Map(recipes.map((r) => [r.id, Object.assign(r, { ingredients: [], tags: [] })]));
   for (const { recipe_id, ...i } of ingredients) byId.get(recipe_id)?.ingredients.push(i);
   for (const t of recipeTags) byId.get(t.recipe_id)?.tags.push(t.tag_id);
   for (const f of foods) f.per100 = JSON.parse(f.per100);
-  return { dishes, recipes, foods, tags };
+  return { dishes, recipes, foods, tags, cooks, shopping: { recipes: shopRecipes, checks: shopChecks, extras: shopExtras } };
 }
 
 const cleanDishes = (db) => db.prepare('DELETE FROM dishes WHERE id NOT IN (SELECT dish_id FROM recipes)');
@@ -140,10 +174,11 @@ async function saveRecipe(db, id, body) {
 
   await db.batch([
     upsert(db, 'dishes', { id: dishId, name: dish.name, name_key: key, category: dish.category }),
-    upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, status: r.status, cooked_on: r.cooked_on, rating: r.rating, parts: r.parts, final_g: r.final_g, steps: r.steps, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
+    upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, people: r.people, final_g: r.final_g, steps: r.steps, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
     db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id=?').bind(id),
     db.prepare("INSERT INTO recipe_ingredients (recipe_id,position,food_id,grams) SELECT ?1, key, value->>'food_id', value->>'grams' FROM json_each(?2)").bind(id, JSON.stringify(r.ingredients)),
     ...tagStatements(db, id, r.tags),
+    ...(r.cook ? [upsert(db, 'cooks', { id: r.cook.id, recipe_id: id, cooked_on: r.cook.cooked_on, rating: r.cook.rating, note: r.cook.note })] : []),
     cleanDishes(db),
   ]);
   return json({ id, dish_id: dishId });
@@ -166,16 +201,9 @@ function upsert(db, table, row, extra) {
   return db.prepare(`INSERT INTO ${table} (${[idCol, ...cols]}) VALUES (${Object.keys(row).map(() => '?')}) ON CONFLICT(${idCol}) DO UPDATE SET ${set}`).bind(...Object.values(row));
 }
 
-async function setStatus(db, id, body) {
-  const { status, cooked_on, rating } = valid(validateStatus(body));
-  const r = await db.prepare("UPDATE recipes SET status=?, cooked_on=?, rating=?, updated_at=datetime('now') WHERE id=?").bind(status, cooked_on, rating, id).run();
-  if (!r.meta.changes) throw new HttpError(404, 'Questa ricetta non esiste più.');
-  return json({ ok: true });
-}
-
 async function saveFood(db, id, body) {
   const f = valid(validateFood(body));
-  await upsert(db, 'foods', { id, name: f.name, name_key: norm(f.name), piece_g: f.piece_g, per100: JSON.stringify(f.per100) }).run();
+  await upsert(db, 'foods', { id, name: f.name, name_key: norm(f.name), piece_g: f.piece_g, per100: JSON.stringify(f.per100), barcode: f.barcode, source: f.source }).run();
   return json({ id });
 }
 

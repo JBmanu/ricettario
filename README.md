@@ -8,7 +8,10 @@ Le ricette che hai fatto davvero, e quelle che vuoi provare. Web-app pensata per
 
 - **Piatto e varianti:** “Tiramisù” è un piatto; Classica, Fit, Vegana sono le sue varianti, tutte nella stessa pagina.
 - **Ricette / Da provare:** una ricetta da provare passa tra le ricette quando tocchi “L'ho fatta”.
-- **Voto:** da 1 a 5 stelle per ogni variante fatta; l'elenco si ordina per “Voto più alto”.
+- **Diario e voti:** ogni volta che rifai una ricetta aggiungi data, voto (1–5 stelle) e nota, tutti modificabili. Il voto mostrato è l'ultimo. Una ricetta è “fatta” se ha almeno una riga nel diario, altrimenti è “da provare”.
+- **Persone e spesa:** ogni ricetta dice per quante persone è. Nella Spesa scegli per quante cucini: le quantità si calcolano e gli ingredienti uguali si sommano. Le spunte funzionano anche senza rete.
+- **Cucina:** schermo acceso, un passaggio alla volta con le dosi che servono, e se esci riprendi da dove eri.
+- **Codice a barre e ricerca online:** i valori arrivano da [Open Food Facts](https://it.openfoodfacts.org) (gratis, senza chiave). È compilato da volontari: l'app controlla che i numeri siano coerenti e ti chiede sempre di confermarli con l'etichetta.
 - **Ingredienti:** valori per 100 g, salvati una volta e riusati ovunque. Se ne correggi uno, le ricette si ricalcolano.
 - **Quanto ne mangi?** Grammi, parti e kcal sono collegati: ne scrivi uno e gli altri si aggiornano.
 - **Peso da cotto:** se lo indichi, i valori per 100 g si riferiscono al piatto pronto. Le kcal totali restano quelle degli ingredienti.
@@ -29,13 +32,18 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Indirizzi delle pagine | `public/js/paths.js` |
 | Salvataggi e lettura dei dati | `public/js/store.js` |
 | Voto a stelle (i significati sono in `config.js`) | `public/js/rating.js` |
+| Diario | `public/js/diary.js` |
+| Persone e dosi | `public/js/servings.js` |
+| Calcolo della spesa (cosa non si compra: `NOT_SHOPPED` in `config.js`) | `public/js/shopping.js` |
+| Modalità cucina | `public/js/cooking.js`, `public/js/views/cook.js` |
+| Codice a barre e ricerca online | `public/js/finder.js`, `public/js/scanner.js`, `src/openfoodfacts.js` |
 | Scelta e creazione dei tag | `public/js/tags.js` |
 | Pezzi di pagina riusati (ricerca, tag, finestre, avvisi) | `public/js/ui.js` |
 | Server | `src/worker.js` |
-| Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0004_….sql`, non toccare i vecchi) |
+| Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0005_….sql`, non toccare i vecchi) |
 | Accesso e database | `wrangler.jsonc` |
 
-**File generati, da non modificare a mano:** `public/index.html` (il modello è `templates/index.html`), `public/manifest.webmanifest`, `public/sw-files.js`, `public/favicon.ico` e i PNG in `public/icons/`. Li crea `npm run build`, che parte da solo con `npm run dev` e `npm run deploy`; `npm test` avvisa se sono rimasti indietro.
+**File generati, da non modificare a mano:** `public/index.html` (il modello è `templates/index.html`), `public/manifest.webmanifest`, `public/sw-files.js`, `public/favicon.ico` `public/icons/` (le icone si aggiungono da sole quando le nomini nel codice) e `public/vendor/`. Li crea `npm run build`, che parte da solo con `npm run dev` e `npm run deploy`; `npm test` avvisa se sono rimasti indietro.
 
 **Nel database** ogni ingrediente, tag e piatto esiste una volta sola: le ricette li richiamano. “Tiramisù” e “TIRAMISU” sono riconosciuti come lo stesso nome, quindi non nascono doppioni.
 
@@ -96,7 +104,7 @@ Apri il sito, entra, poi iPhone: Condividi → Aggiungi alla schermata Home. And
 L'icona è incorporata nella pagina (`npm run build`), quindi il telefono la legge anche se il sito è sotto login. Se la cambi, togli l'app dalla schermata Home e aggiungila di nuovo.
 
 ## Copie di sicurezza
-**Altro → Scarica una copia** salva ricette, ingredienti e tag in JSON (senza foto).
+**Altro → Scarica una copia** salva ricette, diario, ingredienti, tag e spesa in JSON (senza foto).
 
 ---
-Icone: [Lucide](https://lucide.dev) (ISC). Font: Sofia Sans (SIL OFL 1.1).
+Icone: [Lucide](https://lucide.dev) (ISC). Font: Sofia Sans (SIL OFL 1.1). Lettore di codici: barcode-detector e zxing-wasm (MIT). Dati dei prodotti: Open Food Facts (ODbL).

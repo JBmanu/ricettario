@@ -42,6 +42,13 @@ export function kcalFromMacros(p) {
   return 4 * (p.protein || 0) + 4 * (p.carbs || 0) + 9 * (p.fat || 0) + 2 * (p.fiber || 0);
 }
 
+/** kcal attese se sono lontane da quelle scritte, altrimenti null. */
+export function kcalMismatch(p) {
+  if (![p.kcal, p.protein, p.carbs, p.fat].every((x) => x != null && x >= 0)) return null;
+  const k = Math.round(kcalFromMacros(p));
+  return Math.abs(k - p.kcal) > Math.max(25, p.kcal * 0.2) ? k : null;
+}
+
 /** Quota di kcal data da ciascun macro, in percentuale. */
 export function macroShare(v) {
   const e = { protein: 4 * v.protein, carbs: 4 * v.carbs, fat: 9 * v.fat };

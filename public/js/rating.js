@@ -26,3 +26,6 @@ export function ratingPicker(box, initial, onChange = () => {}) {
   paint();
   return { value: () => value };
 }
+
+/** Stelle da leggere, non da toccare. */
+export const ratingStars = (n) => html`<span class="stars-ro" role="img" aria-label="${n} su ${RATINGS.length}, ${RATINGS[n - 1]}">${RATINGS.map((_, i) => icon('star', i < n ? 'on' : ''))}</span>`;
