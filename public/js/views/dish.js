@@ -176,7 +176,7 @@ export default function dish(el, { id, query }) {
     });
   }
   function openTags() {
-    const w = sheet('Tag', html`<div id="picker"></div><div class="actions sticky"><button type="button" class="btn" data-close>Annulla</button><button type="button" class="btn primary" data-busy="Salvo…" data-save>Salva i tag</button></div>`);
+    const w = sheet('Tag', html`<div id="picker"></div><div class="actions sticky"><button type="button" class="btn" data-close>Annulla</button><button type="button" class="btn primary" data-busy="Salvo…" data-save>Salva i tag</button></div>`, { guard: true });
     const picker = tagPicker(w.querySelector('#picker'), r.tagList.map(({ kind, name }) => ({ kind, name })));
     w.querySelector('[data-save]').onclick = (e) => busy(e.currentTarget, async () => {
       await actions.setRecipeTags(r.id, picker.value());

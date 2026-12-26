@@ -16,7 +16,7 @@ export function cookSheet(recipe, cook) {
       <label class="field"><span>Nota <small>facoltativo</small></span><textarea id="c-note" rows="2" maxlength="${LIMITS.diary}" placeholder="es. meno zucchero, 5 minuti in più">${cook?.note}</textarea></label>
       <p class="error" id="c-err" role="alert"></p>
       <div class="actions">${cook ? html`<button type="button" class="btn is-danger" data-del>${icon('trash-2')} Elimina</button>` : html`<button type="button" class="btn" data-close>Annulla</button>`}<button class="btn primary" data-busy="Salvo…">${cook ? 'Salva' : first ? 'Sposta nelle ricette' : 'Aggiungi al diario'}</button></div></form>`,
-    { onClose: () => resolve(result) });
+    { guard: true, onClose: () => resolve(result) });
     const $ = (s) => d.querySelector(s);
     const picker = ratingPicker($('#c-rating'), cook?.rating);
     const id = cook?.id || newId();

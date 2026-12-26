@@ -50,7 +50,7 @@ export default function settings(el) {
 
   function editTag(t) {
     const n = uses(t.id);
-    const d = sheet('Modifica tag', html`<form><label class="field"><span>Nome</span><input id="tn" value="${t.name}" maxlength="${LIMITS.tag}" required autocomplete="off"></label><div class="actions"><button type="button" class="btn is-danger" data-del>${icon('trash-2')} Elimina</button><button class="btn primary" data-busy="Salvo…">Salva tag</button></div></form>`);
+    const d = sheet('Modifica tag', html`<form><label class="field"><span>Nome</span><input id="tn" value="${t.name}" maxlength="${LIMITS.tag}" required autocomplete="off"></label><div class="actions"><button type="button" class="btn is-danger" data-del>${icon('trash-2')} Elimina</button><button class="btn primary" data-busy="Salvo…">Salva tag</button></div></form>`, { guard: true });
     d.querySelector('form').onsubmit = (e) => { e.preventDefault(); busy(d.querySelector('.primary'), async () => { await actions.saveTag(t.id, { kind: t.kind, name: d.querySelector('#tn').value }); d.close(); paint(); toast('Tag salvato'); }); };
     d.querySelector('[data-del]').onclick = async () => {
       const text = n ? `“${t.name}” sparirà da ${count(n, 'ricetta', 'ricette')}. Le ricette restano.` : `“${t.name}” verrà eliminato.`;

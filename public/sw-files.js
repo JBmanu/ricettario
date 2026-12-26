@@ -19,6 +19,7 @@ self.SHELL = [
   "/js/servings.js",
   "/js/shopping.js",
   "/js/store.js",
+  "/js/swipe.js",
   "/js/tags.js",
   "/js/theme.js",
   "/js/ui.js",

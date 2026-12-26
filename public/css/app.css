@@ -259,8 +259,9 @@ textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: con
 
 /* Finestre, avvisi, avvio */
 .sheet { width: 100%; max-width: 560px; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 16px 16px 0 0; background: var(--bg); color: var(--ink); overflow-y: auto; overscroll-behavior: contain; }
-.sheet::backdrop { background: rgb(6 14 28 / .55); }
-.sheet > header { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; align-items: center; justify-content: space-between; padding: 8px 6px 4px 16px; }
+.sheet::backdrop { background: rgb(6 14 28 / calc(.55 * (1 - var(--pull, 0)))); }
+.sheet > header { position: sticky; top: 0; z-index: 3; background: var(--bg); display: flex; align-items: center; justify-content: space-between; padding: 14px 6px 4px 16px; touch-action: none; }
+.sheet > header::before { content: ''; position: absolute; top: 7px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--edge); } /* maniglia: si può trascinare giù */
 .sheet-body { padding: 4px 16px calc(20px + env(safe-area-inset-bottom)); }
 .actions { display: flex; gap: 10px; margin-top: 22px; } .actions .btn { flex: 1; padding-inline: 10px; }
 .actions.sticky { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; margin-bottom: -12px; }
@@ -278,5 +279,5 @@ textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: con
   @keyframes up { from { transform: translateY(32px); opacity: 0; } }
   .btn, .chip { transition: transform .1s; }
 }
-@media (min-width: 600px) { .sheet { margin: auto; border-radius: 16px; } }
+@media (min-width: 600px) { .sheet { margin: auto; border-radius: 16px; } .sheet > header::before { display: none; } }
 @media (max-width: 350px) { .two, .nutgrid { grid-template-columns: 1fr; } }

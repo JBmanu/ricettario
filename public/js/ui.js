@@ -1,5 +1,6 @@
 import { APP } from './config.js';
 import { norm } from './domain.js';
+import { swipeToClose } from './swipe.js';
 
 /* ---------- HTML sicuro: html`` protegge da solo ogni valore inserito ---------- */
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -51,23 +52,46 @@ export function toast(message, { action, onAction, error } = {}) {
 }
 
 /* ---------- Finestre dal basso ---------- */
-export function sheet(title, body, { onClose } = {}) {
+/**
+ * Si chiude con la X, toccando fuori, con Esc o trascinandola giù. `guard: true` per le schede dove si scrive:
+ * se hai cambiato qualcosa chiede prima di buttarlo via. "Annulla" ([data-close]) invece chiude subito, perché è una scelta esplicita.
+ */
+export function sheet(title, body, { onClose, guard } = {}) {
   const d = document.createElement('dialog');
   d.className = 'sheet';
   d.setAttribute('aria-label', title);
-  d.innerHTML = html`<header><h2>${title}</h2><button type="button" class="icon-btn" data-close aria-label="Chiudi">${icon('x')}</button></header><div class="sheet-body">${body}</div>`;
+  d.innerHTML = html`<header><h2>${title}</h2><button type="button" class="icon-btn" data-x aria-label="Chiudi">${icon('x')}</button></header><div class="sheet-body">${body}</div>`;
   document.body.append(d);
-  d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); });
+  let changed = false, asking = false;
+  if (guard) {
+    const touched = () => { changed = true; };
+    for (const ev of ['input', 'change']) d.addEventListener(ev, touched, true);
+    d.addEventListener('click', (e) => { if (e.target.closest('[aria-pressed], [data-unrate]')) touched(); }, true);
+  }
+  /** true se si può chiudere */
+  const leave = async ({ before } = {}) => {
+    if (!changed) return true;
+    if (asking) return false;
+    asking = true;
+    await before?.();
+    const yes = await confirmSheet('Uscire senza salvare?', 'Quello che hai cambiato qui andrà perso.', 'Esci', 'Continua');
+    asking = false;
+    return yes;
+  };
+  const close = async () => { if (await leave()) d.close(); };
+  d.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) d.close(); else if (e.target === d || e.target.closest('[data-x]')) close(); });
+  d.addEventListener('cancel', (e) => { if (changed && e.target === d) { e.preventDefault(); close(); } });
+  swipeToClose(d, leave);
   d.addEventListener('close', () => { d.remove(); onClose?.(); });
   d.showModal();
   return d;
 }
 export const closeSheets = () => document.querySelectorAll('dialog[open]').forEach((d) => d.close());
 
-export function confirmSheet(title, message, action) {
+export function confirmSheet(title, message, action, cancel = 'Annulla') {
   return new Promise((resolve) => {
     let yes = false;
-    const d = sheet(title, html`<p>${message}</p><div class="actions"><button type="button" class="btn" data-close>Annulla</button><button type="button" class="btn danger" data-yes>${action}</button></div>`, { onClose: () => resolve(yes) });
+    const d = sheet(title, html`<p>${message}</p><div class="actions"><button type="button" class="btn" data-close>${cancel}</button><button type="button" class="btn danger" data-yes>${action}</button></div>`, { onClose: () => resolve(yes) });
     d.querySelector('[data-yes]').onclick = () => { yes = true; d.close(); };
   });
 }

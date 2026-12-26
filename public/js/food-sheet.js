@@ -23,7 +23,7 @@ export function foodSheet(food = {}) {
       <p class="error" id="f-err" role="alert"></p>
       ${use ? html`<p class="muted small">È in ${count(use, 'ricetta', 'ricette')}: con i nuovi valori si ricalcola tutto da solo.</p>` : ''}
       ${food.id && food.source && html`<p class="muted small">Fonte: ${food.source}${food.barcode ? `, codice ${food.barcode}` : ''}.</p>`}
-      <div class="actions sticky">${food.id && html`<button type="button" class="btn is-danger" data-del>${icon('trash-2')} Elimina</button>`}<button class="btn primary" data-busy="Salvo…">Salva ingrediente</button></div></form>`, { onClose: () => resolve(result) });
+      <div class="actions sticky">${food.id && html`<button type="button" class="btn is-danger" data-del>${icon('trash-2')} Elimina</button>`}<button class="btn primary" data-busy="Salvo…">Salva ingrediente</button></div></form>`, { guard: true, onClose: () => resolve(result) });
     const $ = (s) => d.querySelector(s);
     if (!food.name) $('#f-name').focus(); else if (!food.id && !food.per100) $('#f-kcal').focus();
 

@@ -38,6 +38,7 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Modalità cucina | `public/js/cooking.js`, `public/js/views/cook.js` |
 | Codice a barre e ricerca online | `public/js/finder.js`, `public/js/scanner.js`, `src/openfoodfacts.js` |
 | Scelta e creazione dei tag | `public/js/tags.js` |
+| Schede dal basso: chiusura con swipe | `public/js/swipe.js` |
 | Pezzi di pagina riusati (ricerca, tag, finestre, avvisi) | `public/js/ui.js` |
 | Server | `src/worker.js` |
 | Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0005_….sql`, non toccare i vecchi) |
