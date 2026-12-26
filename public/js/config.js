@@ -63,6 +63,9 @@ export const MACROS = NUTRIENTS.filter((n) => n.macro);
 /** Nomi di variante proposti nel modulo: il primo è quello predefinito. */
 export const VARIANTS = ['Classica', 'Fit', 'Vegana', 'Senza glutine', 'Veloce'];
 
+/** Significato dei voti, da 1 a 5 stelle: aiuta a votare sempre con lo stesso metro. */
+export const RATINGS = ['Da non rifare', 'Così così', 'Buona', 'Molto buona', 'Da rifare sempre'];
+
 export const DEFAULT_VARIANT = VARIANTS[0];
 
 /** In quante parti dividere se la ricetta non lo dice. */

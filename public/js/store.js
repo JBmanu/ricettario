@@ -64,7 +64,8 @@ export const actions = {
     await load();
     return { ...result, photoFailed };
   },
-  setStatus: (id, status, cooked_on) => change('PATCH', `recipes/${id}/status`, { status, cooked_on }),
+  /** state: { status, cooked_on, rating } */
+  setStatus: (id, state) => change('PATCH', `recipes/${id}/status`, state),
   deleteRecipe: (id) => change('DELETE', `recipes/${id}`),
   saveFood: (id, food) => change('PUT', `foods/${id}`, food),
   deleteFood: (id) => change('DELETE', `foods/${id}`),

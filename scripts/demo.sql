@@ -34,3 +34,4 @@ WITH v(r,n) AS (VALUES
  ('r-tira1','Senza forno'),
  ('r-carb','Veloce'))
 INSERT INTO recipe_tags (recipe_id,tag_id) SELECT r,t.id FROM v JOIN tags t ON t.name=n;
+UPDATE recipes SET rating=4 WHERE id='r-tira1';

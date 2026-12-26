@@ -12,7 +12,7 @@ const valid = ({ value, errors }) => { if (errors.length) throw bad(errors[0].me
 
 /** Errori del database tradotti per chi usa l'app. */
 const DB_ERRORS = [
-  [/no such (table|column)/, 'Il database non è aggiornato: lancia “npm run db:migrate” dalla cartella del progetto.', 503],
+  [/no such (table|column)|has no column named/, 'Il database non è aggiornato: lancia “npm run db:migrate” dalla cartella del progetto.', 503],
   [/UNIQUE constraint failed: dishes/, 'Esiste già un piatto con questo nome. Sceglilo dall’elenco per unire le varianti.'],
   [/UNIQUE constraint failed: foods/, 'Esiste già un ingrediente con questo nome.'],
   [/UNIQUE constraint failed: tags/, 'Esiste già un tag con questo nome.'],
@@ -140,7 +140,7 @@ async function saveRecipe(db, id, body) {
 
   await db.batch([
     upsert(db, 'dishes', { id: dishId, name: dish.name, name_key: key, category: dish.category }),
-    upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, status: r.status, cooked_on: r.cooked_on, parts: r.parts, final_g: r.final_g, steps: r.steps, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
+    upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, status: r.status, cooked_on: r.cooked_on, rating: r.rating, parts: r.parts, final_g: r.final_g, steps: r.steps, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
     db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id=?').bind(id),
     db.prepare("INSERT INTO recipe_ingredients (recipe_id,position,food_id,grams) SELECT ?1, key, value->>'food_id', value->>'grams' FROM json_each(?2)").bind(id, JSON.stringify(r.ingredients)),
     ...tagStatements(db, id, r.tags),
@@ -167,8 +167,8 @@ function upsert(db, table, row, extra) {
 }
 
 async function setStatus(db, id, body) {
-  const { status, cooked_on } = valid(validateStatus(body));
-  const r = await db.prepare("UPDATE recipes SET status=?, cooked_on=?, updated_at=datetime('now') WHERE id=?").bind(status, cooked_on, id).run();
+  const { status, cooked_on, rating } = valid(validateStatus(body));
+  const r = await db.prepare("UPDATE recipes SET status=?, cooked_on=?, rating=?, updated_at=datetime('now') WHERE id=?").bind(status, cooked_on, rating, id).run();
   if (!r.meta.changes) throw new HttpError(404, 'Questa ricetta non esiste più.');
   return json({ ok: true });
 }

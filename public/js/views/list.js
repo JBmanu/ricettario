@@ -3,9 +3,10 @@ import { category, count, sameName } from '../domain.js';
 import { store, kcal100, photoUrl } from '../store.js';
 import { html, icon, num, byName, sheet, searchBar, onSearch, matcher, chip, chipGroup } from '../ui.js';
 import { paths } from '../paths.js';
+import { ratingText } from '../rating.js';
 import { silent } from '../router.js';
 
-const SORTS = { recenti: 'Più recenti', nome: 'Dalla A alla Z', kcal: 'Meno kcal', proteine: 'Più proteine' };
+const SORTS = { recenti: 'Più recenti', voto: 'Voto più alto', nome: 'Dalla A alla Z', kcal: 'Meno kcal', proteine: 'Più proteine' };
 
 export default function list(el, { query }, status) {
   const f = {
@@ -49,6 +50,7 @@ export default function list(el, { query }, status) {
     const order = {
       nome: (a, b) => byName(a.dish, b.dish),
       recenti: (a, b) => last(b.rs).localeCompare(last(a.rs)) || byName(a.dish, b.dish),
+      voto: (a, b) => best(a.rs, (r) => -r.rating, 0) - best(b.rs, (r) => -r.rating, 0) || byName(a.dish, b.dish),
       kcal: (a, b) => best(a.rs, kcal100, 1e9) - best(b.rs, kcal100, 1e9) || byName(a.dish, b.dish),
       proteine: (a, b) => best(a.rs, prot, 1e9) - best(b.rs, prot, 1e9) || byName(a.dish, b.dish),
     }[f.sort];
@@ -86,7 +88,7 @@ export default function list(el, { query }, status) {
     const named = rs.length > 1 || !sameName(rs[0].variant, DEFAULT_VARIANT);
     return html`<li><a href="${paths.dish(dish.id, rs[0].id)}">
       <span class="thumb">${pic ? html`<img src="${photoUrl(pic, 'thumb')}" alt="" width="76" height="76" loading="lazy">` : icon(cat?.icon || 'utensils')}</span>
-      <span class="what"><strong>${dish.name}</strong>${named ? html`<span class="vars">${rs.map((r) => r.variant).join(', ')}</span>` : html`<span class="vars">${cat?.label}</span>`}</span>
+      <span class="what"><strong>${dish.name}</strong><span class="vars">${rs.map((r) => `${named ? r.variant : cat?.label} ${ratingText(r)}`.trim()).join(', ')}</span></span>
       ${k.length ? html`<span class="kcal"><b>${lo === hi ? num(lo) : `${num(lo)}–${num(hi)}`}</b><small>kcal/100 g</small></span>` : ''}
     </a></li>`;
   }
@@ -102,7 +104,7 @@ export default function list(el, { query }, status) {
     const body = d.querySelector('#fbody');
     const paint = () => {
       const base = all.filter((r) => match(r));
-      body.innerHTML = html`<label class="field"><span>Ordina</span><select id="fsort">${Object.entries(SORTS).map(([k, v]) => html`<option value="${k}" ${k === f.sort ? 'selected' : ''}>${v}</option>`)}</select></label>
+      body.innerHTML = html`<label class="field"><span>Ordina</span><select id="fsort">${Object.entries(SORTS).filter(([k]) => k !== 'voto' || status === 'done').map(([k, v]) => html`<option value="${k}" ${k === f.sort ? 'selected' : ''}>${v}</option>`)}</select></label>
         ${TAG_KINDS.map((k) => {
           const tags = store.tags.filter((t) => t.kind === k.id && all.some((r) => r.tags.includes(t.id))).sort(byName);
           return tags.length ? chipGroup(k.label, tags.map((t) => {

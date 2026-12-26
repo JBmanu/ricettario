@@ -20,6 +20,7 @@
   --on-paper: #FFFFFF;
   --link: light-dark(#1E4C8A, #9CC3F5);
   --semola: #F5C542;
+  --star: light-dark(#A87400, #F5C542); /* contorno delle stelle accese */
   --on-semola: #2B2005;
   --jug: light-dark(#F5C542, #7F6114);
   --danger: light-dark(#B3261E, #FF9C93);

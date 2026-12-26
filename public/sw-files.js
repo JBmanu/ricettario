@@ -9,6 +9,7 @@ self.SHELL = [
   "/js/domain.js",
   "/js/nutrition.js",
   "/js/paths.js",
+  "/js/rating.js",
   "/js/router.js",
   "/js/store.js",
   "/js/tags.js",

@@ -113,6 +113,20 @@ main:focus { outline: none; }
 .variants .addv { display: flex; align-items: center; gap: 6px; background: none; border: 1.5px dashed rgb(255 255 255 / .55); }
 .todo { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
 
+/* Voto */
+.rating { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.stars { display: flex; flex: 0 0 100%; margin-left: -8px; }
+.stars label { position: relative; width: 44px; height: 48px; display: grid; place-items: center; cursor: pointer; color: var(--edge); }
+.stars input { position: absolute; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
+.stars .i { width: 1.875rem; height: 1.875rem; fill: none; pointer-events: none; }
+.stars label:has(:checked), .stars label:has(~ label :checked) { color: var(--star); }
+.stars label:has(:checked) .i, .stars label:has(~ label :checked) .i { fill: var(--semola); }
+.stars label:has(:focus-visible) { outline: 3px solid var(--link); outline-offset: -2px; border-radius: 8px; }
+.verdict { font-weight: 650; line-height: 44px; } /* riga sempre presente: la pagina non salta quando voti */
+.stars + .verdict { margin-top: -6px; } .verdict + .link { margin-top: -6px; }
+.link { min-height: 44px; text-decoration: underline; color: var(--muted); }
+#rating + .facts { margin-top: 6px; }
+
 /* Dosatore */
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .trio label { background: var(--surface); border: 1.5px solid var(--edge); border-radius: 10px; padding: 8px 4px 7px; text-align: center; cursor: text; }

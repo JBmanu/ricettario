@@ -6,6 +6,7 @@ import { html, icon, num, longDate, today, sheet, confirmDelete, toast, busy, me
 import { go, silent, back } from '../router.js';
 import { paths } from '../paths.js';
 import { tagPicker } from '../tags.js';
+import { ratingPicker, ratingText } from '../rating.js';
 
 export default function dish(el, { id, query }) {
   const d = store.dishById.get(id);
@@ -29,12 +30,13 @@ export default function dish(el, { id, query }) {
       ${r.photo && html`<img class="window" src="${photoUrl(r)}" alt="${d.name}, ${r.variant}">`}
       <h1>${d.name}</h1>
       <div class="variants" role="group" aria-label="Varianti">
-        ${d.recipes.map((x) => html`<button type="button" data-variant="${x.id}" aria-pressed="${String(x === r)}"><strong>${x.variant}</strong><small>${kcal100(x) != null ? `${num(kcal100(x))} kcal/100 g` : 'senza ingredienti'}${x.status === 'todo' ? ', da provare' : ''}</small></button>`)}
+        ${d.recipes.map((x) => html`<button type="button" data-variant="${x.id}" aria-pressed="${String(x === r)}"><strong>${x.variant} ${ratingText(x)}</strong><small>${kcal100(x) != null ? `${num(kcal100(x))} kcal/100 g` : 'senza ingredienti'}${x.status === 'todo' ? ', da provare' : ''}</small></button>`)}
         <a href="${paths.create({ from: r.id })}" class="addv">${icon('plus')}<span>${single ? 'Crea una variante' : 'Variante'}</span></a>
       </div>
     </header>
     <div class="wrap">
       ${r.status === 'todo' && html`<div class="todo"><p>È tra le ricette da provare.</p><button type="button" class="btn primary" data-done>${icon('check')} L’ho fatta</button></div>`}
+      ${r.status === 'done' && html`<div id="rating"></div>`}
       <div class="chips facts">
         <a class="chip" href="${paths.list(r.status, { cat: d.category })}">${icon(cat?.icon || 'utensils')}${cat?.label}</a>
         ${r.tagList.map((t) => html`<a class="chip" href="${paths.list(r.status, { tag: t.id })}">${t.kind === 'chef' && icon('chef-hat')}${t.name}</a>`)}
@@ -123,18 +125,38 @@ export default function dish(el, { id, query }) {
   };
   paintIngs();
 
-  async function changeStatus(status, cooked_on) {
-    await actions.setStatus(r.id, status, cooked_on);
+  /** Ridisegna la pagina senza perdere il punto in cui eri. */
+  function redraw(variantId, focus) {
+    const y = scrollY;
+    silent(paths.dish(d.id, variantId));
+    const fresh = el.cloneNode(false);
+    el.replaceWith(fresh);
+    dish(fresh, { id, query: new URLSearchParams({ v: variantId }) });
+    scrollTo(0, y);
+    fresh.querySelector(focus)?.focus({ preventScroll: true });
+  }
+
+  if (r.status === 'done') ratingPicker($('#rating'), r.rating, async (rating) => {
+    try {
+      await actions.setStatus(r.id, { status: r.status, cooked_on: r.cooked_on, rating });
+      toast(rating ? 'Voto salvato' : 'Voto tolto');
+    } catch (e) { toast(e.message, { error: true }); }
+    if (el.isConnected) redraw(r.id, rating ? '.stars :checked' : '.stars input'); // se non si è salvato, torna il voto di prima
+  });
+
+  async function changeStatus(state) {
+    await actions.setStatus(r.id, state);
     go(paths.dish(d.id, r.id), { replace: true });
   }
   function askDone() {
-    const w = sheet('L’hai fatta!', html`<form><label class="field"><span>Quando?</span><input type="date" id="when" value="${today()}" max="${today()}"></label><div class="actions"><button type="button" class="btn" data-close>Annulla</button><button class="btn primary" data-busy="Salvo…">Sposta nelle ricette</button></div></form>`);
+    const w = sheet('L’hai fatta!', html`<form><label class="field"><span>Quando?</span><input type="date" id="when" value="${today()}" max="${today()}"></label><div class="field"><span>Com’è venuta? <small>facoltativo</small></span><div id="first-rating"></div></div><div class="actions"><button type="button" class="btn" data-close>Annulla</button><button class="btn primary" data-busy="Salvo…">Sposta nelle ricette</button></div></form>`);
+    const picker = ratingPicker(w.querySelector('#first-rating'), null);
     w.querySelector('form').onsubmit = (e) => {
       e.preventDefault();
       busy(w.querySelector('.primary'), async () => {
-        await changeStatus('done', w.querySelector('#when').value || null);
+        await changeStatus({ status: 'done', cooked_on: w.querySelector('#when').value || null, rating: picker.value() });
         w.close();
-        toast('Spostata nelle ricette', { action: 'Annulla', onAction: () => changeStatus('todo').catch((err) => toast(err.message, { error: true })) });
+        toast('Spostata nelle ricette', { action: 'Annulla', onAction: () => changeStatus({ status: 'todo' }).catch((err) => toast(err.message, { error: true })) });
       });
     };
   }
@@ -171,13 +193,7 @@ export default function dish(el, { id, query }) {
     else if (e.target.closest('[data-done]')) askDone();
     else if (dose) { s.dose = DOSES[Math.max(0, Math.min(DOSES.length - 1, DOSES.indexOf(s.dose) + +dose.dataset.dose))]; paintIngs(); }
     else if (v && v.dataset.variant !== r.id) {
-      const y = scrollY;
-      silent(paths.dish(d.id, v.dataset.variant));
-      const fresh = el.cloneNode(false);
-      el.replaceWith(fresh);
-      dish(fresh, { id, query: new URLSearchParams({ v: v.dataset.variant }) });
-      scrollTo(0, y);
-      fresh.querySelector('[data-variant][aria-pressed="true"]').focus({ preventScroll: true });
+      redraw(v.dataset.variant, '[data-variant][aria-pressed="true"]');
     }
   });
   const on = $('.variants [aria-pressed="true"]');

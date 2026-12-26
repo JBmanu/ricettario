@@ -2,7 +2,7 @@
  * REGOLE CENTRALI, usate sia dal sito sia dal server: così il modulo e il database
  * accettano esattamente le stesse cose, con gli stessi messaggi.
  */
-import { CATEGORIES, TAG_KINDS, NUTRIENTS, STATUS, LIMITS, DEFAULT_VARIANT } from './config.js';
+import { CATEGORIES, TAG_KINDS, NUTRIENTS, STATUS, RATINGS, LIMITS, DEFAULT_VARIANT } from './config.js';
 
 const byId = (list) => { const m = new Map(list.map((x) => [x.id, x])); return (id) => m.get(id); };
 export const category = byId(CATEGORIES);
@@ -81,6 +81,7 @@ export function validateRecipe(raw) {
     variant: c.text('variant', r.variant, LIMITS.name, `Dai un nome alla variante, es. ${DEFAULT_VARIANT}.`),
     status: r.status,
     cooked_on: null,
+    rating: null,
     ingredients: c.list('ingredients', r.ingredients, LIMITS.ingredients, 'ingredienti').map((i, n) => ({
       food_id: String(i?.food_id),
       grams: c.number(`ingredients.${n}`, i?.grams ?? NaN, { over: 0, max: LIMITS.grams, message: 'Scrivi i grammi di ogni ingrediente, o toglilo.' }),
@@ -97,16 +98,19 @@ export function validateRecipe(raw) {
   if (value.url && !(/^https?:\/\/\S+$/i.test(value.url) && URL.canParse(value.url))) c.fail('url', 'Questo link non è valido: copialo di nuovo dal browser.');
   const st = validateStatus(r);
   c.errors.push(...st.errors);
-  value.cooked_on = st.value.cooked_on;
+  Object.assign(value, st.value);
   return { value, errors: c.errors };
 }
 
 export function validateStatus(raw) {
   const c = checker();
   if (!Object.hasOwn(STATUS, raw?.status ?? '')) c.fail('status', 'Stato non valido.');
-  const cooked_on = raw?.status === 'done' ? raw.cooked_on || null : null; // la data ha senso solo se è stata fatta
+  const done = raw?.status === 'done'; // data e voto hanno senso solo se è stata fatta
+  const cooked_on = (done && raw.cooked_on) || null;
+  const rating = (done && raw.rating) || null;
+  if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= RATINGS.length)) c.fail('rating', `Il voto va da 1 a ${RATINGS.length}.`);
   if (cooked_on && !(/^\d{4}-\d{2}-\d{2}$/.test(cooked_on) && !Number.isNaN(Date.parse(cooked_on)))) c.fail('cooked_on', 'Data non valida.');
-  return { value: { status: raw?.status, cooked_on }, errors: c.errors };
+  return { value: { status: raw?.status, cooked_on, rating }, errors: c.errors };
 }
 
 export function validateTag(raw) {

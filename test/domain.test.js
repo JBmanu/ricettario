@@ -41,6 +41,12 @@ test('la data resta solo se la ricetta è stata fatta', () => {
   assert.equal(validateStatus({ status: 'todo', cooked_on: '2026-01-01' }).value.cooked_on, null);
   assert.deepEqual(fields(validateStatus({ status: 'toString' })), ['status']);
 });
+test('voto da 1 a 5, solo se la ricetta è stata fatta', () => {
+  assert.equal(validateRecipe({ ...recipe, rating: 5 }).value.rating, 5);
+  assert.equal(validateRecipe(recipe).value.rating, null);
+  assert.equal(validateStatus({ status: 'todo', rating: 4 }).value.rating, null);
+  for (const rating of [6, -1, 2.5, '4']) assert.deepEqual(fields(validateStatus({ status: 'done', rating })), ['rating']);
+});
 test('le chiavi scritte nel database iniziale seguono norm()', () => {
   const sql = readFileSync(new URL('../migrations/0002_ingredienti_base.sql', import.meta.url), 'utf8');
   const rows = [...sql.matchAll(/\(6\)\)\), '((?:[^']|'')*)', '((?:[^']|'')*)'/g)];
