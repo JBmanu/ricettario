@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { norm, sameName, count, readNum, cleanUrl, validateFood, validateRecipe, validateCook, validBarcode } from '../public/js/domain.js';
+import { norm, sameName, count, readNum, cleanUrl, variantNames, validateFood, validateRecipe, validateCook, validBarcode } from '../public/js/domain.js';
 
 const food = { name: 'Riso', piece_g: null, per100: { kcal: 350, protein: 7, carbs: 78, fat: 1 } };
 const recipe = { dish: { name: 'Tiramisù', category: 'dolci' }, variant: 'Fit', ingredients: [{ food_id: 'a', grams: 10 }], tags: [{ kind: 'dieta', name: 'Fit' }], url: 'example.com/x' };
@@ -18,6 +18,11 @@ test('plurali, numeri, link', () => {
   assert.equal(readNum(''), null);
   assert.ok(Number.isNaN(readNum('abc')));
   assert.equal(cleanUrl('example.com'), 'https://example.com');
+});
+test('varianti: le tue si aggiungono a quelle di partenza, senza doppioni', () => {
+  const v = variantNames([{ variant: 'Al pistacchio' }, { variant: 'al  Pistacchio' }, { variant: 'fit' }]);
+  assert.deepEqual(v.slice(0, 3), ['Al pistacchio', 'Fit', 'Classica']);
+  assert.equal(v.length, 6);
 });
 test('ingrediente', () => {
   assert.deepEqual(fields(validateFood(food)), []);

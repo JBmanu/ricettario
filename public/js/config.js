@@ -63,7 +63,7 @@ export const NUTRIENTS = [
 
 export const MACROS = NUTRIENTS.filter((n) => n.macro);
 
-/** Nomi di variante proposti nel modulo: il primo è quello predefinito. */
+/** Nomi di variante di partenza: il primo è quello predefinito. Quelli che scrivi tu si aggiungono da soli ai suggerimenti. */
 export const VARIANTS = ['Classica', 'Fit', 'Vegana', 'Senza glutine', 'Veloce'];
 
 /** Significato dei voti, da 1 a 5 stelle: aiuta a votare sempre con lo stesso metro. */

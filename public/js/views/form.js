@@ -1,5 +1,5 @@
-import { CATEGORIES, MACROS, VARIANTS, DEFAULT_VARIANT, PART_NAMES, STATUS, LIMITS, PHOTO } from '../config.js';
-import { validateRecipe, parseNum, readNum, norm, sameName } from '../domain.js';
+import { CATEGORIES, MACROS, DEFAULT_VARIANT, PART_NAMES, STATUS, LIMITS, PHOTO } from '../config.js';
+import { validateRecipe, parseNum, readNum, norm, sameName, variantNames } from '../domain.js';
 import { store, actions, local, ownTagList, photoUrl } from '../store.js';
 import { recipeTotals } from '../nutrition.js';
 import { html, icon, num, decimal, byName, newId, today, toast, sheet, busy, combobox, matcher, message, chip, macroDot } from '../ui.js';
@@ -64,7 +64,7 @@ export default function form(el, { name, id, query }) {
       ${!edit && html`<fieldset class="seg"><legend class="sr">Stato</legend>
         ${Object.entries(STATUS).map(([k, v]) => html`<label><input type="radio" name="status" value="${k}" ${f.status === k ? 'checked' : ''}><span>${icon(k === 'done' ? 'check' : v.icon)} ${v.label}</span></label>`)}</fieldset>`}
       <div class="field"><label for="dish">Piatto</label><input id="dish" value="${f.dishName}" maxlength="${LIMITS.name}" placeholder="es. Tiramisù" aria-describedby="dish-help dish-err"><p class="help" id="dish-help"></p><p class="error" id="dish-err" role="alert"></p></div>
-      <div class="field"><label for="variant">Variante</label><input id="variant" value="${f.variant}" maxlength="${LIMITS.name}" placeholder="es. Fit" autocomplete="off" aria-describedby="variant-err"><div class="chips">${VARIANTS.map((v) => chip({ label: v, attrs: html`data-var="${v}"` }))}</div><p class="error" id="variant-err" role="alert"></p></div>
+      <div class="field"><label for="variant">Variante</label><input id="variant" value="${f.variant}" maxlength="${LIMITS.name}" placeholder="es. Fit, Della nonna, Al pistacchio" autocomplete="off" aria-describedby="variant-help variant-err"><p class="help" id="variant-help">Scrivi il nome che vuoi o scegline uno. Quelli nuovi li ritrovi qui la prossima volta.</p><div class="chips" id="variants"></div><p class="error" id="variant-err" role="alert"></p></div>
       <div class="two"><div class="field"><label for="category">Categoria</label><select id="category" aria-describedby="category-err"><option value="">Scegli…</option>${CATEGORIES.map((c) => html`<option value="${c.id}" ${c.id === f.category ? 'selected' : ''}>${c.label}</option>`)}</select><p class="error" id="category-err" role="alert"></p></div>
         ${!edit && html`<div class="field" id="when-box"><label for="cooked_on">Fatta il</label><input type="date" id="cooked_on" value="${f.cooked_on}" max="${today()}"></div>`}</div>
       ${!edit && html`<div class="field" id="rating-box"><span>Voto <small>facoltativo</small></span><div id="rating"></div></div>`}
@@ -90,7 +90,13 @@ export default function form(el, { name, id, query }) {
   const $ = (s) => el.querySelector(s);
 
   /* ---------- Piatto e variante ---------- */
+  /** Nomi proposti, tranne quelli che questo piatto ha già. */
+  const paintVariants = () => {
+    const taken = (store.dishById.get(f.dishId)?.recipes || []).filter((r) => r.id !== edit?.id);
+    $('#variants').innerHTML = html`${variantNames(store.recipes).filter((v) => !taken.some((r) => sameName(r.variant, v))).slice(0, 12).map((v) => chip({ label: v, on: sameName(v, f.variant), attrs: html`data-var="${v}"` }))}`;
+  };
   const dishHelp = () => {
+    paintVariants();
     const d = store.dishById.get(f.dishId), h = $('#dish-help');
     const others = d?.recipes.filter((r) => r.id !== edit?.id) || [];
     if (edit && d && d.id === edit.dish_id) h.textContent = others.length ? `Nome e categoria valgono anche per: ${others.map((r) => r.variant).join(', ')}.` : 'Scegli un piatto dall’elenco per unire questa ricetta alle sue varianti.';
@@ -271,6 +277,7 @@ export default function form(el, { name, id, query }) {
     const row = t.dataset.g ?? t.dataset.p;
     if (row) linkAmounts(row, t.dataset.p ? 'p' : 'g');
     if (t.dataset.part) { parts[t.dataset.part].name = t.value; $('#parts-err').textContent = ''; t.removeAttribute('aria-invalid'); paintTools(); editor.paint(); }
+    if (t.id === 'variant') paintVariants();
     if (t.name === 'status') { f.status = t.value; statusUI(); }
     if (t.id === 'final_g') paintLive();
     if (t.getAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`#${t.id || (t.closest('#steps') ? 'steps' : 'ingredients')}-err`); if (er) er.textContent = ''; }
@@ -293,7 +300,7 @@ export default function form(el, { name, id, query }) {
     const s = b.dataset;
     if ('back' in s) back(edit ? paths.dish(edit.dish_id, edit.id) : paths.list('done'));
     else if ('restart' in s) { local.del(key); f = null; saved = true; const fresh = el.cloneNode(false); el.replaceWith(fresh); form(fresh, { name, id, query }); }
-    else if (s.var) { f.variant = $('#variant').value = s.var; $('#variant').removeAttribute('aria-invalid'); $('#variant-err').textContent = ''; keep(); }
+    else if (s.var) { f.variant = $('#variant').value = s.var; $('#variant').removeAttribute('aria-invalid'); $('#variant-err').textContent = ''; paintVariants(); $(`[data-var="${CSS.escape(s.var)}"]`)?.focus(); keep(); }
     else if ('split' in s) { addPart(); addPart(); for (const x of [...f.ingredients, ...f.steps]) x.part = parts[0].id; active = parts[0].id; paintRows(); $('[data-part="0"]').focus(); }
     else if ('addpart' in s) { const k = addPart(); paintRows(); $(`[data-part="${k}"]`).focus(); }
     else if ('userecipe' in s) addRecipe();

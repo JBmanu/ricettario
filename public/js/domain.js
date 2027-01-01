@@ -2,7 +2,7 @@
  * REGOLE CENTRALI, usate sia dal sito sia dal server: così il modulo e il database
  * accettano esattamente le stesse cose, con gli stessi messaggi.
  */
-import { CATEGORIES, TAG_KINDS, NUTRIENTS, RATINGS, LIMITS, DEFAULT_VARIANT } from './config.js';
+import { CATEGORIES, TAG_KINDS, NUTRIENTS, RATINGS, VARIANTS, LIMITS, DEFAULT_VARIANT } from './config.js';
 
 const byId = (list) => { const m = new Map(list.map((x) => [x.id, x])); return (id) => m.get(id); };
 export const category = byId(CATEGORIES);
@@ -12,6 +12,13 @@ const nutrient = (key) => NUTRIENTS.find((n) => n.key === key);
 /** Chiave di confronto dei nomi: "Tiramisù", "tiramisu " e "TIRAMISÙ" sono la stessa cosa. */
 export const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 export const sameName = (a, b) => norm(a) === norm(b);
+
+/** Nomi di variante da proporre: quelli già usati nelle ricette, dal più frequente, poi quelli di partenza. */
+export function variantNames(recipes) {
+  const seen = new Map(VARIANTS.map((name) => [norm(name), { name, n: 0 }]));
+  for (const { variant } of recipes) { const k = norm(variant); (seen.get(k) || seen.set(k, { name: variant, n: 0 }).get(k)).n++; }
+  return [...seen.values()].sort((a, b) => b.n - a.n).map((v) => v.name);
+}
 
 /** count(2, 'ricetta', 'ricette') → "2 ricette" */
 export const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
