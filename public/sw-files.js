@@ -13,6 +13,7 @@ self.SHELL = [
   "/js/food-sheet.js",
   "/js/nutrition.js",
   "/js/paths.js",
+  "/js/pieces.js",
   "/js/rating.js",
   "/js/router.js",
   "/js/scanner.js",

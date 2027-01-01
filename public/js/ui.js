@@ -33,7 +33,6 @@ export const weight = (g) => (g >= 1000 ? `${num(g / 1000, 2)} kg` : `${num(g, g
 /** Numero da mettere in un campo: 12.5 → "12,5", assente → "". */
 export const decimal = (v) => (v == null ? '' : String(v).replace('.', ','));
 export const byName = (a, b) => a.name.localeCompare(b.name, APP.lang);
-export const pieces = (food, g) => (food.piece_g ? Math.round((g / food.piece_g) * 2) / 2 : 0);
 export const longDate = (d) => new Date(`${d}T12:00`).toLocaleDateString(APP.locale, { day: 'numeric', month: 'long', year: 'numeric' });
 export const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');

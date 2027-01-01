@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shoppingList, applyShopping } from '../public/js/shopping.js';
 import { mentioned } from '../public/js/cooking.js';
+import { piecesLabel, gramsOf, stepPieces } from '../public/js/pieces.js';
 import { fromProduct } from '../src/openfoodfacts.js';
 
 const foods = new Map([['u', { id: 'u', name: 'Uova intere', piece_g: 55 }], ['z', { id: 'z', name: 'Zucchero' }], ['a', { id: 'a', name: 'Acqua' }]]);
@@ -55,4 +56,17 @@ test('dati mancanti, incoerenti o solo in kJ', () => {
   assert.match(fromProduct({ ...barilla, nutriments: { ...barilla.nutriments, 'energy-kcal_100g': 1521 } }).warnings.join(), /impossibile/);
   assert.match(fromProduct({ ...barilla, nutriments: { ...barilla.nutriments, 'energy-kcal_100g': 90 } }).warnings.join(), /non tornano/);
   assert.match(fromProduct({ ...barilla, product_quantity_unit: 'ml' }).warnings.join(), /100 ml/);
+});
+
+test('pezzi e grammi', () => {
+  const egg = { piece_g: 55 }, sponge = { piece_g: 8 };
+  assert.equal(piecesLabel(egg, 110), '2 pz');
+  assert.equal(piecesLabel(egg, 100), 'circa 2 pz');
+  assert.equal(piecesLabel(egg, 82.5), '1,5 pz');
+  assert.equal(piecesLabel(egg, 5), '');
+  assert.equal(piecesLabel({ piece_g: null }, 100), '');
+  assert.equal(piecesLabel(sponge, 290, { buy: true }), '37 pz');
+  assert.equal(piecesLabel(egg, 5, { buy: true }), '1 pz');
+  assert.equal(gramsOf(egg, 2), 110);
+  assert.deepEqual([stepPieces(0, 1), stepPieces(1.8, 1), stepPieces(1.8, -1), stepPieces(1, -1), stepPieces(3, -1)], [1, 2, 1, 1, 2]);
 });

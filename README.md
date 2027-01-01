@@ -34,6 +34,7 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Voto a stelle (i significati sono in `config.js`) | `public/js/rating.js` |
 | Diario | `public/js/diary.js` |
 | Persone e dosi | `public/js/servings.js` |
+| Pezzi e grammi | `public/js/pieces.js` |
 | Calcolo della spesa (cosa non si compra: `NOT_SHOPPED` in `config.js`) | `public/js/shopping.js` |
 | Modalità cucina | `public/js/cooking.js`, `public/js/views/cook.js` |
 | Codice a barre e ricerca online | `public/js/finder.js`, `public/js/scanner.js`, `src/openfoodfacts.js` |

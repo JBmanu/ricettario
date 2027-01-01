@@ -2,9 +2,10 @@ import { NUTRIENTS, MACROS, DEFAULT_PARTS, LIMITS } from '../config.js';
 import { category, parseNum } from '../domain.js';
 import { store, actions, inShopping, kcal100, photoUrl } from '../store.js';
 import { portion, gramsForKcal, macroShare } from '../nutrition.js';
-import { html, icon, num, longDate, pieces, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
+import { html, icon, num, longDate, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
 import { go, silent, back } from '../router.js';
 import { paths } from '../paths.js';
+import { piecesLabel } from '../pieces.js';
 import { tagPicker } from '../tags.js';
 import { ratingPicker, ratingText } from '../rating.js';
 import { cookSheet, diaryRows, timesText } from '../diary.js';
@@ -124,8 +125,8 @@ export default function dish(el, { id, query }) {
     $('#serve output').textContent = servingsLabel(r, s.factor);
     $('#ings').innerHTML = html`${r.ingredients.map((i) => {
       const f = store.foodById.get(i.food_id), g = i.grams * s.factor;
-      const pcs = pieces(f, g);
-      return html`<li><span>${f.name}${pcs >= 0.5 ? html` <small>circa ${num(pcs, 1)} pz</small>` : ''}</span><small>${num((f.per100.kcal * g) / 100)} kcal</small><b>${num(g, g < 10 ? 1 : 0)} g</b></li>`;
+      const pcs = piecesLabel(f, g);
+      return html`<li><span>${f.name}${pcs ? html` <small class="pz">${pcs}</small>` : ''}</span><small>${num((f.per100.kcal * g) / 100)} kcal</small><b>${num(g, g < 10 ? 1 : 0)} g</b></li>`;
     })}`;
   };
   paintIngs();

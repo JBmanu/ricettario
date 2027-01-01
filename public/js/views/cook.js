@@ -1,6 +1,7 @@
 import { store, local } from '../store.js';
-import { html, icon, weight, pieces, num, message, checkRow, toast } from '../ui.js';
+import { html, icon, weight, message, checkRow, toast } from '../ui.js';
 import { servingsLabel } from '../servings.js';
+import { piecesLabel } from '../pieces.js';
 import { mentioned, stepsOf } from '../cooking.js';
 import { cookSheet } from '../diary.js';
 import { go, back } from '../router.js';
@@ -25,7 +26,7 @@ export default function cook(el, { id, query }) {
   s.step = Math.min(s.step, Math.max(0, steps.length - 1));
   const keep = () => { s.at = Date.now(); local.set(KEY, s); };
   const home = paths.dish(r.dish_id, r.id);
-  const dose = (f) => { const p = pieces(f, f.grams); return p ? `${weight(f.grams)}, ${num(p, 1)} pz` : weight(f.grams); };
+  const dose = (f) => [piecesLabel(f, f.grams), weight(f.grams)].filter(Boolean).join(', ');
 
   el.className = 'view cooking';
   el.innerHTML = html`<header class="formbar"><button type="button" class="icon-btn" data-exit aria-label="Esci dalla cucina">${icon('x')}</button><h1>${r.dish.name}</h1></header>

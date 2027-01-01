@@ -1,12 +1,13 @@
 import { LIMITS, STATUS } from '../config.js';
 import { sameName, norm } from '../domain.js';
 import { store, actions, inShopping, hasWaiting } from '../store.js';
-import { html, icon, weight, pieces, newId, toast, confirmSheet, combobox, matcher, checkRow } from '../ui.js';
+import { html, icon, weight, newId, toast, confirmSheet, combobox, matcher, checkRow } from '../ui.js';
 import { servingsStepper, stepFactor } from '../servings.js';
 import { paths } from '../paths.js';
+import { piecesLabel } from '../pieces.js';
 
 const fullName = (r) => (r.dish.recipes.length > 1 ? `${r.dish.name}, ${r.variant}` : r.dish.name);
-const amount = (i) => { const p = Math.ceil(pieces(i.food, i.grams)); return p ? `${weight(i.grams)}, circa ${p} pz` : weight(i.grams); };
+const amount = (i) => [piecesLabel(i.food, i.grams, { buy: true }), weight(i.grams)].filter(Boolean).join(', ');
 
 export default function shopping(el) {
   el.innerHTML = html`<header class="paper"><h1>Spesa</h1>

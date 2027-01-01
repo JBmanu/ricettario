@@ -8,6 +8,7 @@ import { ROUTE, paths } from '../paths.js';
 import { tagPicker } from '../tags.js';
 import { ratingPicker } from '../rating.js';
 import { foodSheet } from '../food-sheet.js';
+import { piecesOf, gramsOf, stepPieces } from '../pieces.js';
 import { finderButtons, onFinder } from '../finder.js';
 
 /** Campi semplici: l'id nella pagina è anche il nome del dato e quello usato dalle regole in domain.js. */
@@ -104,24 +105,33 @@ export default function form(el, { name, id, query }) {
     const t = recipeTotals({ final_g: parseNum(f.final_g), ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: parseNum(i.g) || 0 })) }, store.foodById);
     $('#live').innerHTML = t.raw > 0 ? html`<b>${num(t.sum.kcal)} kcal</b> in ${num(t.weight)} g<span>${MACROS.map((n) => html`<span>${macroDot(n)}${n.label} ${num(t.sum[n.key])} g</span>`)}</span>` : '';
   };
+  const piecesText = (food, g) => (parseNum(g) ? num(piecesOf(food, parseNum(g)), 2) : '');
+  /** Grammi e pezzi sono lo stesso dato: cambiato uno, aggiorna l'altro campo senza toccare quello in cui scrivi. */
+  const linkAmounts = (n, from) => {
+    const i = f.ingredients[n], food = store.foodById.get(i.food_id), g = $(`[data-g="${n}"]`), p = $(`[data-p="${n}"]`);
+    if (from === 'p') { const v = parseNum(p.value); i.g = g.value = v == null ? '' : decimal(gramsOf(food, v)); } else i.g = g.value;
+    if (p && from !== 'p') p.value = piecesText(food, i.g);
+    paintLive();
+  };
   const paintIngs = () => {
     $('#ings').innerHTML = html`${f.ingredients.map((i, n) => {
       const food = store.foodById.get(i.food_id);
-      return html`<li><button type="button" class="name" data-editfood="${n}" aria-label="Valori di ${food.name}">${food.name}<small>${num(food.per100.kcal)} kcal/100 g</small></button>
-        ${food.piece_g && html`<button type="button" class="chip" data-piece="${n}" aria-label="Aggiungi un pezzo, ${num(food.piece_g)} grammi">+1 pz</button>`}
-        <span class="unit"><input inputmode="decimal" data-g="${n}" value="${i.g}" aria-label="Grammi di ${food.name}" autocomplete="off" enterkeyhint="next"><em>g</em></span>
-        <button type="button" class="icon-btn" data-rm="${n}" aria-label="Togli ${food.name}">${icon('x')}</button></li>`;
+      const gramsBox = html`<span class="unit"><input inputmode="decimal" data-g="${n}" value="${i.g}" aria-label="Grammi di ${food.name}" autocomplete="off" enterkeyhint="next"><em>g</em></span>`;
+      return html`<li class="${food.piece_g ? 'by-piece' : ''}"><button type="button" class="name" data-editfood="${n}" aria-label="Valori di ${food.name}">${food.name}<small>${num(food.per100.kcal)} kcal/100 g${food.piece_g && `, 1 pz = ${num(food.piece_g, 1)} g`}</small></button>
+        ${!food.piece_g && gramsBox}
+        <button type="button" class="icon-btn" data-rm="${n}" aria-label="Togli ${food.name}">${icon('x')}</button>
+        ${food.piece_g && html`<div class="amounts"><div class="stepper" role="group" aria-label="Pezzi di ${food.name}"><button type="button" data-piece="${n}" data-dir="-1" aria-label="Un pezzo in meno">${icon('minus')}</button><span class="pcs"><input inputmode="decimal" data-p="${n}" value="${piecesText(food, i.g)}" placeholder="0" aria-label="Numero di pezzi" autocomplete="off" enterkeyhint="next"><em>pz</em></span><button type="button" data-piece="${n}" data-dir="1" aria-label="Un pezzo in più">${icon('plus')}</button></div><span aria-hidden="true">=</span>${gramsBox}</div>`}</li>`;
     })}`;
     paintLive();
   };
   const addFood = (foodId) => {
     let n = f.ingredients.findIndex((i) => i.food_id === foodId);
-    if (n >= 0) toast('Era già nell’elenco: puoi cambiarne i grammi');
+    if (n >= 0) toast('Era già nell’elenco: puoi cambiarne la quantità');
     else n = f.ingredients.push({ food_id: foodId, g: '' }) - 1;
     $('#food').value = '';
     $('#ingredients-err').textContent = '';
     paintIngs(); keep();
-    $(`[data-g="${n}"]`).focus();
+    ($(`[data-p="${n}"]`) || $(`[data-g="${n}"]`)).focus();
   };
   combobox($('#food'), {
     options: (q) => {
@@ -160,11 +170,12 @@ export default function form(el, { name, id, query }) {
   el.addEventListener('input', (e) => {
     const t = e.target;
     if (FIELDS.includes(t.id)) f[t.id] = t.value;
-    if (t.dataset.g) f.ingredients[t.dataset.g].g = t.value;
+    const row = t.dataset.g ?? t.dataset.p;
+    if (row) linkAmounts(row, t.dataset.p ? 'p' : 'g');
     if (t.name === 'status') { f.status = t.value; statusUI(); }
-    if (t.dataset.g || t.id === 'final_g') paintLive();
+    if (t.id === 'final_g') paintLive();
     if (t.getAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`#${t.id || 'ingredients'}-err`); if (er) er.textContent = ''; }
-    if (t.dataset.g) $('#ingredients-err').textContent = '';
+    if (row) { $('#ingredients-err').textContent = ''; $(`[data-g="${row}"]`).removeAttribute('aria-invalid'); }
     if (!t.dataset.newtag && t.id !== 'food' && t.id !== 'file') keep();
   });
   el.addEventListener('change', async (e) => {
@@ -175,7 +186,7 @@ export default function form(el, { name, id, query }) {
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault(); // Invio non salva per sbaglio un modulo a metà
-    if (e.target.dataset.g) $('#food').focus();
+    if (e.target.dataset.g || e.target.dataset.p) $('#food').focus();
   });
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
@@ -190,9 +201,10 @@ export default function form(el, { name, id, query }) {
       toast(`${store.foodById.get(gone.food_id).name}: tolto`, { action: 'Annulla', onAction: () => { f.ingredients.splice(n, 0, gone); paintIngs(); keep(); } });
     } else if (s.piece) {
       const i = f.ingredients[s.piece];
-      i.g = decimal(Math.round(((parseNum(i.g) || 0) + store.foodById.get(i.food_id).piece_g) * 10) / 10);
-      paintIngs(); keep();
-      $(`[data-piece="${s.piece}"]`).focus();
+      const food = store.foodById.get(i.food_id);
+      $(`[data-g="${s.piece}"]`).value = decimal(gramsOf(food, stepPieces(piecesOf(food, parseNum(i.g) || 0), +s.dir)));
+      $('#ingredients-err').textContent = ''; $(`[data-g="${s.piece}"]`).removeAttribute('aria-invalid');
+      linkAmounts(s.piece); keep();
     } else if (s.editfood) {
       const i = f.ingredients[s.editfood];
       const r = await foodSheet(store.foodById.get(i.food_id));
