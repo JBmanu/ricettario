@@ -159,6 +159,9 @@ main:focus { outline: none; }
 .ings b { text-align: right; } .ings .pz { color: var(--ink); font-weight: 650; white-space: nowrap; } .ings small { color: var(--muted); }
 .steps { counter-reset: s; display: grid; gap: 16px; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; }
+.steps li > div { min-width: 0; }
+.heat { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-weight: 650; } .heat .i { width: 1.125rem; height: 1.125rem; color: var(--link); }
+.cooked { margin-bottom: 8px; }
 .steps li::before { content: counter(s); font: 800 1.5rem/1 var(--display); color: var(--link); }
 
 /* Diario */
@@ -190,6 +193,18 @@ main:focus { outline: none; }
 .now { margin-top: 28px; font-size: 1.1875rem; } .now li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
 .pair { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; } .cooking .savebar .btn { min-height: 60px; font-size: 1.1875rem; }
 
+.heat.big { margin-top: 18px; font-size: 1.5rem; } .heat.big .i { width: 1.625rem; height: 1.625rem; } #start { margin-top: 14px; } #start .btn { min-height: 56px; width: 100%; font-size: 1.125rem; }
+.timers:not(:empty) { position: sticky; top: calc(56px + var(--top)); z-index: 3; display: grid; gap: 6px; margin: 8px 0 16px; }
+.timers li { display: flex; align-items: center; border-radius: 10px; background: var(--semola); color: var(--on-semola); } .timers li > button:first-child { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 4px 0 14px; font-weight: 650; }
+.timers b { font: 800 1.75rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.alarm { font-size: 1.1875rem; } .alarm strong { font: 800 2rem/1.2 var(--display); }
+
+/* Passaggi nel modulo */
+.edit-steps { margin: 12px 0; } .edit-steps li { display: grid; grid-template-columns: 1.75rem 1fr; align-items: start; padding-bottom: 14px; }
+.edit-steps .n { font: 800 1.375rem/48px var(--display); color: var(--link); } .edit-steps textarea { min-height: 76px; resize: none; }
+.edit-steps .tools { grid-column: 2; display: flex; align-items: center; margin-top: 6px; } .edit-steps .tools .chip { margin-right: auto; min-width: 0; text-align: left; } .edit-steps .tools .icon-btn { width: 40px; height: 44px; color: var(--muted); } .edit-steps .icon-btn:disabled { opacity: .35; }
+.heat-edit { grid-column: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .heat-edit .field { margin-top: 10px; } .heat-edit .field:first-child { grid-column: 1 / -1; } .heat-edit .unit input { padding-right: 44px; } .heat-edit .help { grid-column: 1 / -1; text-align: right; margin-top: 4px; }
+
 /* Trovare ingredienti */
 .finder { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; } .finder .btn { flex: 1; padding-inline: 10px; white-space: nowrap; }
 .searchrow { display: flex; gap: 8px; margin-bottom: 10px; } .searchrow .search input { border: 1.5px solid var(--edge); }
@@ -207,7 +222,6 @@ main:focus { outline: none; }
 .field input:focus, .field select:focus, textarea:focus, .unit input:focus { outline: 3px solid var(--link); outline-offset: -1px; }
 [aria-invalid='true'] { border-color: var(--danger) !important; }
 textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: content; min-height: 6.5em; max-height: 60vh; }
-#steps { min-height: 9.5em; }
 .field .chips, .help { margin-top: 8px; }
 .error { color: var(--danger); font-weight: 600; font-size: .9375rem; } .error:not(:empty) { margin-top: 6px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }

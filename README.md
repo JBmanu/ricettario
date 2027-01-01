@@ -10,6 +10,8 @@ Le ricette che hai fatto davvero, e quelle che vuoi provare. Web-app pensata per
 - **Ricette / Da provare:** una ricetta da provare passa tra le ricette quando tocchi “L'ho fatta”.
 - **Diario e voti:** ogni volta che rifai una ricetta aggiungi data, voto (1–5 stelle) e nota, tutti modificabili. Il voto mostrato è l'ultimo. Una ricetta è “fatta” se ha almeno una riga nel diario, altrimenti è “da provare”.
 - **Persone e spesa:** ogni ricetta dice per quante persone è. Nella Spesa scegli per quante cucini: le quantità si calcolano e gli ingredienti uguali si sommano. Le spunte funzionano anche senza rete.
+- **Passaggi e cottura:** ogni passaggio può avere metodo, gradi e minuti. I metodi sono tag del gruppo “Cottura e riposo”: la ricetta li eredita dai passaggi, così si filtra per metodo senza riscrivere niente.
+- **Timer:** in cucina si avviano dal passaggio, anche più di uno insieme. Suonano con l'app aperta sullo schermo.
 - **Cucina:** schermo acceso, un passaggio alla volta con le dosi che servono, e se esci riprendi da dove eri.
 - **Codice a barre e ricerca online:** i valori arrivano da [Open Food Facts](https://it.openfoodfacts.org) (gratis, senza chiave). È compilato da volontari: l'app controlla che i numeri siano coerenti e ti chiede sempre di confermarli con l'etichetta.
 - **Ingredienti:** valori per 100 g, salvati una volta e riusati ovunque. Se ne correggi uno, le ricette si ricalcolano.
@@ -36,13 +38,16 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Persone e dosi | `public/js/servings.js` |
 | Pezzi e grammi | `public/js/pieces.js` |
 | Calcolo della spesa (cosa non si compra: `NOT_SHOPPED` in `config.js`) | `public/js/shopping.js` |
-| Modalità cucina | `public/js/cooking.js`, `public/js/views/cook.js` |
+| Passaggi e cottura: testi e regole | `public/js/cooking.js` |
+| Passaggi nel modulo | `public/js/steps-editor.js` |
+| Timer (limiti in `config.js`, `TIMER`) | `public/js/timers.js` |
+| Modalità cucina | `public/js/views/cook.js` |
 | Codice a barre e ricerca online | `public/js/finder.js`, `public/js/scanner.js`, `src/openfoodfacts.js` |
 | Scelta e creazione dei tag | `public/js/tags.js` |
 | Schede dal basso: chiusura con swipe | `public/js/swipe.js` |
 | Pezzi di pagina riusati (ricerca, tag, finestre, avvisi) | `public/js/ui.js` |
 | Server | `src/worker.js` |
-| Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0005_….sql`, non toccare i vecchi) |
+| Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0006_….sql`, non toccare i vecchi) |
 | Accesso e database | `wrangler.jsonc` |
 
 **File generati, da non modificare a mano:** `public/index.html` (il modello è `templates/index.html`), `public/manifest.webmanifest`, `public/sw-files.js`, `public/favicon.ico` `public/icons/` (le icone si aggiungono da sole quando le nomini nel codice) e `public/vendor/`. Li crea `npm run build`, che parte da solo con `npm run dev` e `npm run deploy`; `npm test` avvisa se sono rimasti indietro.

@@ -31,7 +31,7 @@ export function tagPicker(box, initial, onChange = () => {}) {
   const has = (kind, name) => chosen.some((t) => same(t, kind, name));
   const add = (kind, name) => { if (!has(kind, name)) { chosen.push({ kind, name: findTag(kind, name)?.name || name }); onChange(chosen); } };
   const paint = () => {
-    box.innerHTML = html`${TAG_KINDS.map((k) => {
+    box.innerHTML = html`${TAG_KINDS.filter((k) => !k.fromSteps).map((k) => {
       const known = tagsOf(k), fresh = chosen.filter((t) => t.kind === k.id && !findTag(k.id, t.name));
       return tagGroup(k, [...known, ...fresh], (t) => chip({ label: t.name, on: has(k.id, t.name), attrs: html`data-tk="${k.id}" data-tn="${t.name}"` }));
     })}`;

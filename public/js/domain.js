@@ -56,7 +56,10 @@ const oneTag = (c, field, t) => {
   if (!tagKind(t?.kind)) c.fail(field, 'Tipo di tag non valido.');
   return { kind: t?.kind, name: c.text(field, t?.name, LIMITS.tag, 'Scrivi il nome del tag.') };
 };
-const tagList = (c, tags) => c.list('tags', tags, LIMITS.tags, 'tag').map((t) => oneTag(c, 'tags', t));
+const tagList = (c, tags) => c.list('tags', tags, LIMITS.tags, 'tag').map((t) => {
+  if (tagKind(t?.kind)?.fromSteps) c.fail('tags', 'Il metodo di cottura si sceglie nei passaggi.');
+  return oneTag(c, 'tags', t);
+});
 
 export function validateFood(raw) {
   const c = checker();
@@ -87,7 +90,12 @@ export function validateRecipe(raw) {
     })),
     people: c.number('people', r.people, { min: 1, max: LIMITS.parts, message: `Scrivi un numero da 1 a ${LIMITS.parts}.` }),
     final_g: c.number('final_g', r.final_g, { over: 0, max: LIMITS.grams, message: 'Scrivi un peso maggiore di 0.' }),
-    steps: c.text('steps', r.steps, LIMITS.steps),
+    steps: c.list('steps', r.steps, LIMITS.steps, 'passaggi').map((s, n) => ({
+      text: c.text(`steps.${n}`, s?.text, LIMITS.step, 'Scrivi cosa si fa in questo passaggio.'),
+      method_id: s?.method_id ? String(s.method_id) : null,
+      temp: c.number(`temp.${n}`, s?.temp, { over: 0, max: LIMITS.temp, message: `I gradi vanno da 1 a ${LIMITS.temp}.` }),
+      minutes: c.number(`minutes.${n}`, s?.minutes, { over: 0, max: LIMITS.minutes, message: 'Scrivi i minuti con un numero maggiore di 0.' }),
+    })),
     notes: c.text('notes', r.notes, LIMITS.notes),
     url: c.text('url', cleanUrl(r.url), LIMITS.url),
     tags: tagList(c, r.tags),

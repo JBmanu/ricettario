@@ -1,6 +1,6 @@
 import { NUTRIENTS, MACROS, DEFAULT_PARTS, LIMITS } from '../config.js';
 import { category, parseNum } from '../domain.js';
-import { store, actions, inShopping, kcal100, photoUrl } from '../store.js';
+import { store, actions, inShopping, ownTagList, kcal100, photoUrl } from '../store.js';
 import { portion, gramsForKcal, macroShare } from '../nutrition.js';
 import { html, icon, num, longDate, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
 import { go, silent, back } from '../router.js';
@@ -10,7 +10,7 @@ import { tagPicker } from '../tags.js';
 import { ratingPicker, ratingText } from '../rating.js';
 import { cookSheet, diaryRows, timesText } from '../diary.js';
 import { servingsStepper, servingsLabel, stepFactor } from '../servings.js';
-import { stepsOf } from '../cooking.js';
+import { stepInfo } from '../cooking.js';
 
 export default function dish(el, { id, query }) {
   const d = store.dishById.get(id);
@@ -22,7 +22,8 @@ export default function dish(el, { id, query }) {
   const cat = category(d.category);
   const home = paths.list(r.status);
   const T = r.totals;
-  const steps = stepsOf(r);
+  const { steps } = r;
+  const cooked = steps.filter((x) => store.tagById.has(x.method_id));
   const single = d.recipes.length === 1;
   const s = { parts: r.people || DEFAULT_PARTS, grams: 0, factor: inShopping(r.id) ?? 1 };
   s.grams = T.weight / s.parts;
@@ -42,16 +43,17 @@ export default function dish(el, { id, query }) {
       ${r.status === 'todo' && html`<div class="todo"><p>È tra le ricette da provare.</p><button type="button" class="btn primary" data-done>${icon('check')} L’ho fatta</button></div>`}
       ${r.status === 'done' && html`<div id="rating"></div>${r.cooks.length > 1 && r.rating && r.rated.cooked_on && html`<p class="muted small">Voto del ${longDate(r.rated.cooked_on)}. Gli altri sono nel diario.</p>`}`}
       ${T.raw > 0 || steps.length ? html`<div class="actions quick"><a class="btn ${r.status === 'done' ? 'primary' : ''}" id="cook" href="${paths.cook(r.id, s.factor)}">${icon('cooking-pot')} Cucina</a>${T.raw > 0 && html`<button type="button" class="btn" data-shop>${icon('shopping-cart')} <span id="shop-l"></span></button>`}</div>` : ''}
+      ${cooked.length ? html`<div class="chips cooked" role="group" aria-label="Cotture">${cooked.map((x) => html`<a class="chip" href="${paths.list(r.status, { tag: x.method_id })}">${icon('timer')}${stepInfo(x, store.tagById)}</a>`)}</div>` : ''}
       <div class="chips facts">
         <a class="chip" href="${paths.list(r.status, { cat: d.category })}">${icon(cat?.icon || 'utensils')}${cat?.label}</a>
-        ${r.tagList.map((t) => html`<a class="chip" href="${paths.list(r.status, { tag: t.id })}">${t.kind === 'chef' && icon('chef-hat')}${t.name}</a>`)}
+        ${ownTagList(r).map((t) => html`<a class="chip" href="${paths.list(r.status, { tag: t.id })}">${t.kind === 'chef' && icon('chef-hat')}${t.name}</a>`)}
         <button type="button" class="chip" data-tags aria-haspopup="dialog">${icon('plus')}Tag</button>
       </div>
       ${T.weight > 0 ? html`<section class="scale" aria-labelledby="h-scale"><h2 id="h-scale">Quanto ne mangi?</h2><div id="scale"></div></section>` : ''}
       <section aria-labelledby="h-ing"><div class="h-row"><h2 id="h-ing">Ingredienti</h2>${T.raw > 0 && html`<div id="serve">${servingsStepper(r, s.factor)}</div>`}</div>
         ${T.raw > 0 ? html`<ul class="ings" id="ings"></ul>${!r.people && html`<p class="help"><a href="${paths.edit(r.id)}">Scrivi per quante persone è</a>, così le dosi si calcolano da sole.</p>`}` : html`<div class="empty"><p>Aggiungi gli ingredienti per vedere kcal e macro.</p><a class="btn" href="${paths.edit(r.id)}">Aggiungi gli ingredienti</a></div>`}
       </section>
-      ${steps.length ? html`<section aria-labelledby="h-steps"><h2 id="h-steps">Procedimento</h2>${steps.length > 1 ? html`<ol class="steps">${steps.map((x) => html`<li>${x}</li>`)}</ol>` : html`<p>${steps[0]}</p>`}</section>` : ''}
+      ${steps.length ? html`<section aria-labelledby="h-steps"><h2 id="h-steps">Procedimento</h2><ol class="steps">${steps.map((x) => html`<li><div>${x.text}${stepInfo(x, store.tagById) && html`<p class="heat">${icon('timer')}${stepInfo(x, store.tagById)}</p>`}</div></li>`)}</ol></section>` : ''}
       ${r.notes && html`<section aria-labelledby="h-notes"><h2 id="h-notes">Note</h2><p class="pre">${r.notes}</p></section>`}
       ${r.url && html`<p><a class="btn" href="${r.url}" target="_blank" rel="noopener noreferrer">${icon('external-link')} Apri la ricetta originale</a></p>`}
       ${r.status === 'done' && html`<section aria-labelledby="h-diary"><div class="h-row"><h2 id="h-diary" tabindex="-1">Diario</h2><button type="button" class="btn" data-again>${icon('plus')} L’ho rifatta</button></div><p class="muted">${timesText(r)}. Tocca una riga per cambiare data, voto o nota.</p><div id="diary">${diaryRows(r)}</div></section>`}
@@ -178,7 +180,7 @@ export default function dish(el, { id, query }) {
   }
   function openTags() {
     const w = sheet('Tag', html`<div id="picker"></div><div class="actions sticky"><button type="button" class="btn" data-close>Annulla</button><button type="button" class="btn primary" data-busy="Salvo…" data-save>Salva i tag</button></div>`, { guard: true });
-    const picker = tagPicker(w.querySelector('#picker'), r.tagList.map(({ kind, name }) => ({ kind, name })));
+    const picker = tagPicker(w.querySelector('#picker'), ownTagList(r).map(({ kind, name }) => ({ kind, name })));
     w.querySelector('[data-save]').onclick = (e) => busy(e.currentTarget, async () => {
       await actions.setRecipeTags(r.id, picker.value());
       w.close();

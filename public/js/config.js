@@ -37,6 +37,8 @@ export const CATEGORIES = [
 /** Gruppi di tag. I singoli tag si creano dall'app. */
 export const TAG_KINDS = [
   { id: 'dieta', label: 'Dieta', add: 'Nuovo tag' },
+  // fromSteps: si assegna al singolo passaggio del procedimento e la ricetta lo eredita da lì.
+  { id: 'cottura', label: 'Cottura e riposo', add: 'Nuovo metodo', fromSteps: true },
   { id: 'chef', label: 'Chef', add: 'Nome dello chef' },
   { id: 'fonte', label: 'Presa da', add: 'Nuova fonte' },
   { id: 'come', label: 'Come si fa', add: 'Nuovo tag' },
@@ -72,7 +74,10 @@ export const DEFAULT_VARIANT = VARIANTS[0];
 /** In quante parti dividere se la ricetta non dice per quante persone è. */
 export const DEFAULT_PARTS = 4;
 
-export const LIMITS = { name: 80, tag: 40, url: 2000, steps: 20000, notes: 5000, diary: 1000, ingredients: 100, tags: 40, grams: 100000, parts: 1000 };
+export const LIMITS = { name: 80, tag: 40, url: 2000, step: 4000, steps: 100, temp: 500, minutes: 20000, notes: 5000, diary: 1000, ingredients: 100, tags: 40, grams: 100000, parts: 1000 };
+
+/** Timer in cucina: oltre `max` minuti non ha senso tenere lo schermo acceso. `ring`: secondi di suono, `more`: minuti del tasto "altri". */
+export const TIMER = { max: 180, ring: 60, more: 5 };
 
 /** Foto: lato massimo e miniatura in pixel; `maxChars` è il totale in base64 (una riga di D1 arriva a 2 MB). */
 export const PHOTO = { size: 1200, thumb: 228, maxFullChars: 900_000, maxChars: 1_400_000 };

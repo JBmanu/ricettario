@@ -35,6 +35,9 @@ test('ricetta', () => {
   assert.deepEqual(fields(validateRecipe({ ...recipe, ingredients: [{ food_id: 'a', grams: null }] })), ['ingredients.0']);
   assert.deepEqual(fields(validateRecipe({ ...recipe, people: 0.4 })), ['people']);
   assert.deepEqual(fields(validateRecipe({ ...recipe, tags: 'x' })), ['tags']);
+  assert.deepEqual(fields(validateRecipe({ ...recipe, tags: [{ kind: 'cottura', name: 'Forno' }] })), ['tags']);
+  assert.deepEqual(validateRecipe({ ...recipe, steps: [{ text: ' Inforna ', method_id: 'f', temp: 180, minutes: 35 }] }).value.steps, [{ text: 'Inforna', method_id: 'f', temp: 180, minutes: 35 }]);
+  assert.deepEqual(fields(validateRecipe({ ...recipe, steps: [{ text: '', temp: 900 }, { text: 'ok', minutes: 0 }] })), ['steps.0', 'temp.0', 'minutes.1']);
   assert.ok(fields(validateRecipe(null)).includes('dish'));
 });
 test('diario: voto da 1 a 5 e data valida', () => {

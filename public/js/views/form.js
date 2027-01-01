@@ -1,18 +1,22 @@
 import { CATEGORIES, MACROS, VARIANTS, DEFAULT_VARIANT, STATUS, LIMITS, PHOTO } from '../config.js';
 import { validateRecipe, parseNum, readNum, norm, sameName } from '../domain.js';
-import { store, actions, local, photoUrl } from '../store.js';
+import { store, actions, local, ownTagList, photoUrl } from '../store.js';
 import { recipeTotals } from '../nutrition.js';
 import { html, icon, num, decimal, byName, newId, today, toast, busy, combobox, matcher, message, chip, macroDot } from '../ui.js';
 import { go, back, canGoBack } from '../router.js';
 import { ROUTE, paths } from '../paths.js';
 import { tagPicker } from '../tags.js';
+import { stepsEditor, editable } from '../steps-editor.js';
+import { splitSteps } from '../cooking.js';
 import { ratingPicker } from '../rating.js';
 import { foodSheet } from '../food-sheet.js';
 import { piecesOf, gramsOf, stepPieces } from '../pieces.js';
 import { finderButtons, onFinder } from '../finder.js';
 
 /** Campi semplici: l'id nella pagina è anche il nome del dato e quello usato dalle regole in domain.js. */
-const FIELDS = ['variant', 'category', 'cooked_on', 'people', 'final_g', 'steps', 'notes', 'url'];
+const FIELDS = ['variant', 'category', 'cooked_on', 'people', 'final_g', 'notes', 'url'];
+/** Errori sulle righe: attributo del campo e riquadro dove scrivere il messaggio. */
+const ROWS = { ingredients: ['g', 'ingredients'], steps: ['st', 'steps'], temp: ['temp', 'steps'], minutes: ['minutes', 'steps'] };
 
 export default function form(el, { name, id, query }) {
   const edit = name === ROUTE.edit ? store.recipeById.get(id) : null;
@@ -26,8 +30,8 @@ export default function form(el, { name, id, query }) {
     variant: edit ? edit.variant : from ? '' : DEFAULT_VARIANT,
     cooked_on: today(), rating: null,
     ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams) })) : [],
-    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src?.steps || '', notes: edit?.notes || '', url: edit?.url || '',
-    tags: edit ? edit.tagList.map(({ kind, name: n }) => ({ kind, name: n })) : [],
+    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src ? src.steps.map(editable) : [], notes: edit?.notes || '', url: edit?.url || '',
+    tags: edit ? ownTagList(edit).map(({ kind, name: n }) => ({ kind, name: n })) : [],
   });
 
   // Bozza: se esci o il telefono chiude l'app, ritrovi quello che avevi scritto.
@@ -35,6 +39,8 @@ export default function form(el, { name, id, query }) {
   const draft = local.get(key);
   let f = draft || initial();
   f.people ??= f.parts ?? ''; f.cookId ??= newId(); // bozza scritta prima dell'ultimo aggiornamento
+  if (typeof f.steps === 'string') f.steps = f.steps.trim() ? splitSteps(f.steps).map((text) => editable({ text })) : [];
+  for (const x of f.steps) if (!store.tagById.has(x.method_id)) x.method_id = '';
   f.ingredients = f.ingredients.filter((i) => store.foodById.has(i.food_id));
   let photo = null; // { full, thumb } nuova, 'remove', oppure null se invariata
   let saved = false, timer;
@@ -62,7 +68,7 @@ export default function form(el, { name, id, query }) {
         <div class="field"><label for="final_g">Peso da cotto <small>facoltativo</small></label><span class="unit"><input id="final_g" inputmode="decimal" value="${f.final_g}" autocomplete="off" aria-describedby="final_g-help final_g-err"><em>g</em></span><p class="error" id="final_g-err" role="alert"></p></div>
         <p class="help" id="final_g-help">Pesala a fine cottura: evapora acqua, quindi 100 g di piatto pronto hanno più kcal di 100 g a crudo.</p></section>
 
-      <section><h2><label for="steps">Procedimento</label></h2><textarea id="steps" rows="6" placeholder="Un passaggio per riga">${f.steps}</textarea></section>
+      <section aria-labelledby="fs"><h2 id="fs">Procedimento</h2><p class="help">Vai a capo per il passaggio dopo. Puoi anche incollare tutto il testo: si divide da solo.</p><div id="steps"></div><p class="error" id="steps-err" role="alert"></p></section>
       <section><h2>Foto</h2><div id="photo"></div></section>
       <section><h2>Tag e provenienza</h2><div id="tags"></div>
         <div class="field"><label for="url">Link alla ricetta <small>facoltativo</small></label><input id="url" type="url" inputmode="url" value="${f.url}" placeholder="https://…" autocomplete="off" autocapitalize="off" aria-describedby="url-err"><p class="error" id="url-err" role="alert"></p></div></section>
@@ -154,6 +160,8 @@ export default function form(el, { name, id, query }) {
   onFinder(el, () => $('#food').value.trim(), (foodId) => addFood(foodId));
 
   if (!edit) ratingPicker($('#rating'), f.rating, (v) => { f.rating = v; keep(); });
+  const editor = stepsEditor($('#steps'), f.steps, keep);
+  $('#steps').addEventListener('step-removed', (e) => toast('Passaggio tolto', { action: 'Annulla', onAction: () => e.detail.undo(e.detail) }));
   const picker = tagPicker($('#tags'), f.tags, (tags) => { f.tags = tags; keep(); });
 
   /* ---------- Foto ---------- */
@@ -174,7 +182,7 @@ export default function form(el, { name, id, query }) {
     if (row) linkAmounts(row, t.dataset.p ? 'p' : 'g');
     if (t.name === 'status') { f.status = t.value; statusUI(); }
     if (t.id === 'final_g') paintLive();
-    if (t.getAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`#${t.id || 'ingredients'}-err`); if (er) er.textContent = ''; }
+    if (t.getAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`#${t.id || (t.closest('#steps') ? 'steps' : 'ingredients')}-err`); if (er) er.textContent = ''; }
     if (row) { $('#ingredients-err').textContent = ''; $(`[data-g="${row}"]`).removeAttribute('aria-invalid'); }
     if (!t.dataset.newtag && t.id !== 'food' && t.id !== 'file') keep();
   });
@@ -223,12 +231,14 @@ export default function form(el, { name, id, query }) {
     const { value, errors } = validateRecipe({
       dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant,
       cook: !edit && f.status === 'done' ? { id: f.cookId, cooked_on: f.cooked_on, rating: f.rating } : null,
-      people: readNum(f.people), final_g: readNum(f.final_g), steps: f.steps, notes: f.notes, url: f.url, tags: f.tags,
+      people: readNum(f.people), final_g: readNum(f.final_g), steps: editor.value(readNum), notes: f.notes, url: f.url, tags: f.tags,
       ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: readNum(i.g) })),
     });
     let first = null;
+    for (const { field } of errors) if (/^(temp|minutes)\./.test(field)) editor.reveal(+field.split('.')[1]);
     for (const { field, message: text } of errors) {
-      const [name, row] = field.split('.'), input = row ? $(`[data-g="${row}"]`) : $(`#${name}`), slot = $(`#${name}-err`);
+      const [name, row] = field.split('.'), [attr, group] = ROWS[name] || [];
+      const input = row ? $(`[data-${attr}="${row}"]`) : $(`#${name}`), slot = $(`#${group || name}-err`);
       if (slot) slot.textContent ||= text; else toast(text, { error: true });
       input?.setAttribute('aria-invalid', 'true');
       if (input && (!first || input.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) first = input;

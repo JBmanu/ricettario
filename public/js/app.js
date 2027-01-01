@@ -2,6 +2,7 @@ import { APP, STATUS } from './config.js';
 import { store, load, sync } from './store.js';
 import { html, icon, message } from './ui.js';
 import { ROUTE, paths } from './paths.js';
+import { watch } from './timers.js';
 import * as router from './router.js';
 import list from './views/list.js';
 import dish from './views/dish.js';
@@ -68,6 +69,7 @@ async function boot() {
     await load();
     showNotice();
     router.start(render);
+    watch(); // timer rimasti accesi prima di chiudere l'app
     sync();
   } catch (e) {
     main.innerHTML = message(e.message, html`<button class="btn primary" type="button">${e.login ? 'Accedi' : 'Riprova'}</button>`);

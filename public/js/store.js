@@ -1,4 +1,5 @@
 import { recipeTotals } from './nutrition.js';
+import { splitSteps } from './cooking.js';
 import { shoppingList, applyShopping } from './shopping.js';
 import { MESSAGES, TAG_KINDS } from './config.js';
 
@@ -48,6 +49,9 @@ function index() {
     r.dish.recipes.push(r);
     r.cooks = [];
     r.totals = recipeTotals(r, store.foodById);
+    if (typeof r.steps === 'string') r.steps = r.steps ? splitSteps(r.steps).map((text) => ({ text })) : []; // copia salvata prima dell'ultimo aggiornamento
+    r.ownTags = r.tags; // scelti a mano; a questi si aggiungono i metodi di cottura dei passaggi
+    r.tags = [...new Set([...r.ownTags, ...r.steps.map((s) => s.method_id)])].filter((t) => store.tagById.has(t));
     r.tagList = r.tags.map((t) => store.tagById.get(t)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
     for (const f of new Set(r.ingredients.map((i) => i.food_id))) add(store.foodUse, f);
     for (const t of r.tags) add(store.tagUse, t);
@@ -137,10 +141,13 @@ export const catalog = {
 
 /** Copia dei dati da scaricare: solo quelli salvati, senza i campi calcolati. */
 export const backup = () => ({
-  app: 'ricettario', versione: 2, data: new Date().toISOString(),
-  dishes: store.dishes, recipes: store.recipes.map(({ dish, totals, tagList, search, photo, cooks, status, cooked_on, rated, rating, ...r }) => r),
+  app: 'ricettario', versione: 3, data: new Date().toISOString(),
+  dishes: store.dishes, recipes: store.recipes.map(({ dish, totals, tagList, search, photo, cooks, status, cooked_on, rated, rating, tags, ownTags, ...r }) => ({ ...r, tags: ownTags })),
   cooks: store.cooks, foods: store.foods, tags: store.tags, shopping: store.shopping,
 });
+
+/** Tag scelti a mano, senza i metodi di cottura: sono quelli che si modificano dal selettore. */
+export const ownTagList = (r) => r.tagList.filter((t) => r.ownTags.includes(t.id));
 
 /** kcal per 100 g, o null se mancano gli ingredienti. */
 export const kcal100 = (r) => (r.totals.weight > 0 ? (r.totals.sum.kcal / r.totals.weight) * 100 : null);

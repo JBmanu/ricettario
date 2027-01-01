@@ -1,14 +1,10 @@
 -- Ricette di prova SOLO per il database locale (npm run db:demo:local).
 INSERT INTO dishes (id,name,name_key,category) VALUES ('d-tira','Tiramisù','tiramisu','dolci'),('d-carb','Carbonara','carbonara','primi'),('d-pesto','Pesto','pesto','salse');
-INSERT INTO recipes (id,dish_id,variant,people,steps,notes,url) VALUES
- ('r-tira1','d-tira','Classica',8,'Monta i tuorli con lo zucchero finché sono chiari.
-Unisci il mascarpone, poi gli albumi montati a neve.
-Alterna savoiardi bagnati nel caffè e crema.
-Riposo in frigo 6 ore, poi cacao.','Meglio il giorno dopo.',''),
- ('r-tira2','d-tira','Fit',6,'Frulla yogurt, ricotta ed eritritolo.
-Componi gli strati e lascia riposare 4 ore.','',''),
- ('r-carb','d-carb','Classica',2,'','',''),
- ('r-pesto','d-pesto','Classica',NULL,'','','https://example.com/pesto');
+INSERT INTO recipes (id,dish_id,variant,people,notes,url) VALUES
+ ('r-tira1','d-tira','Classica',8,'Meglio il giorno dopo.',''),
+ ('r-tira2','d-tira','Fit',6,'',''),
+ ('r-carb','d-carb','Classica',2,'',''),
+ ('r-pesto','d-pesto','Classica',NULL,'','https://example.com/pesto');
 WITH v(r,p,n,g) AS (VALUES
  ('r-tira1',0,'Mascarpone',500),
  ('r-tira1',1,'Savoiardi',300),
@@ -35,3 +31,14 @@ WITH v(r,n) AS (VALUES
  ('r-carb','Veloce'))
 INSERT INTO recipe_tags (recipe_id,tag_id) SELECT r,t.id FROM v JOIN tags t ON t.name=n;
 INSERT INTO cooks (id,recipe_id,cooked_on,rating,note) VALUES ('c-1','r-tira1','2026-12-20',4,''),('c-2','r-tira2','2026-12-22',NULL,''),('c-3','r-carb','2026-12-10',NULL,'');
+WITH v(r,p,x,m,t,n) AS (VALUES
+ ('r-tira1',0,'Monta i tuorli con lo zucchero finché sono chiari.',NULL,NULL,10),
+ ('r-tira1',1,'Unisci il mascarpone, poi gli albumi montati a neve.',NULL,NULL,NULL),
+ ('r-tira1',2,'Alterna savoiardi bagnati nel caffè e crema.',NULL,NULL,NULL),
+ ('r-tira1',3,'Riposo in frigo, poi cacao.','frigorifero',NULL,360),
+ ('r-tira2',0,'Frulla yogurt, ricotta ed eritritolo.',NULL,NULL,NULL),
+ ('r-tira2',1,'Componi gli strati e lascia riposare 4 ore.',NULL,NULL,NULL),
+ ('r-carb',0,'Rosola il guanciale senza olio.','padella',NULL,8),
+ ('r-carb',1,'Cuoci la pasta in acqua salata.','bollitura',NULL,10),
+ ('r-carb',2,'Manteca a fuoco spento con tuorli e pecorino.',NULL,NULL,NULL))
+INSERT INTO recipe_steps (recipe_id,position,text,method_id,temp,minutes) SELECT r,p,x,(SELECT id FROM tags WHERE kind='cottura' AND name_key=m),t,n FROM v;

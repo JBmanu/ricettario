@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { shoppingList, applyShopping } from '../public/js/shopping.js';
-import { mentioned } from '../public/js/cooking.js';
+import { mentioned, splitSteps, stepInfo, duration } from '../public/js/cooking.js';
 import { piecesLabel, gramsOf, stepPieces } from '../public/js/pieces.js';
 import { fromProduct } from '../src/openfoodfacts.js';
 
@@ -69,4 +69,17 @@ test('pezzi e grammi', () => {
   assert.equal(piecesLabel(egg, 5, { buy: true }), '1 pz');
   assert.equal(gramsOf(egg, 2), 110);
   assert.deepEqual([stepPieces(0, 1), stepPieces(1.8, 1), stepPieces(1.8, -1), stepPieces(1, -1), stepPieces(3, -1)], [1, 2, 1, 1, 2]);
+});
+
+test('testo diviso in passaggi', () => {
+  assert.deepEqual(splitSteps('1. Uno\n\n2) Due\r\n- Tre\n1.5 l di acqua'), ['Uno', 'Due', 'Tre', '1.5 l di acqua']);
+  assert.deepEqual(splitSteps('Uno\n', { keepLast: true }), ['Uno', '']);
+  assert.deepEqual(splitSteps('\n', { keepLast: true }), ['']);
+});
+test('cottura di un passaggio', () => {
+  const tags = new Map([['f', { name: 'Forno' }]]);
+  assert.equal(stepInfo({ method_id: 'f', temp: 180, minutes: 35 }, tags), 'Forno, 180 °C, 35 min');
+  assert.equal(stepInfo({ method_id: null, temp: null, minutes: 90 }, tags), '1 h 30 min');
+  assert.equal(stepInfo({ text: 'x' }, tags), '');
+  assert.deepEqual([duration(360), duration(2.5), duration(60)], ['6 h', '2 min 30 s', '1 h']);
 });
