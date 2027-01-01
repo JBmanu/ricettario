@@ -71,10 +71,13 @@ export const RATINGS = ['Da non rifare', 'Così così', 'Buona', 'Molto buona', 
 
 export const DEFAULT_VARIANT = VARIANTS[0];
 
+/** Nomi suggeriti per le parti di una ricetta. */
+export const PART_NAMES = ['Impasto', 'Biscotto', 'Crema', 'Bagna', 'Ripieno', 'Farcitura', 'Salsa', 'Condimento', 'Glassa', 'Copertura', 'Montaggio'];
+
 /** In quante parti dividere se la ricetta non dice per quante persone è. */
 export const DEFAULT_PARTS = 4;
 
-export const LIMITS = { name: 80, tag: 40, url: 2000, step: 4000, steps: 100, temp: 500, minutes: 20000, notes: 5000, diary: 1000, ingredients: 100, tags: 40, grams: 100000, parts: 1000 };
+export const LIMITS = { name: 80, tag: 40, url: 2000, step: 4000, steps: 100, temp: 500, minutes: 20000, notes: 5000, diary: 1000, ingredients: 100, tags: 40, sections: 12, grams: 100000, parts: 1000 };
 
 /** Timer in cucina: oltre `max` minuti non ha senso tenere lo schermo acceso. `ring`: secondi di suono, `more`: minuti del tasto "altri". */
 export const TIMER = { max: 180, ring: 60, more: 5 };

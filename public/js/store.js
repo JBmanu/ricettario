@@ -50,6 +50,7 @@ function index() {
     r.cooks = [];
     r.totals = recipeTotals(r, store.foodById);
     if (typeof r.steps === 'string') r.steps = r.steps ? splitSteps(r.steps).map((text) => ({ text })) : []; // copia salvata prima dell'ultimo aggiornamento
+    r.parts ??= [];
     r.ownTags = r.tags; // scelti a mano; a questi si aggiungono i metodi di cottura dei passaggi
     r.tags = [...new Set([...r.ownTags, ...r.steps.map((s) => s.method_id)])].filter((t) => store.tagById.has(t));
     r.tagList = r.tags.map((t) => store.tagById.get(t)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
@@ -141,7 +142,7 @@ export const catalog = {
 
 /** Copia dei dati da scaricare: solo quelli salvati, senza i campi calcolati. */
 export const backup = () => ({
-  app: 'ricettario', versione: 3, data: new Date().toISOString(),
+  app: 'ricettario', versione: 4, data: new Date().toISOString(),
   dishes: store.dishes, recipes: store.recipes.map(({ dish, totals, tagList, search, photo, cooks, status, cooked_on, rated, rating, tags, ownTags, ...r }) => ({ ...r, tags: ownTags })),
   cooks: store.cooks, foods: store.foods, tags: store.tags, shopping: store.shopping,
 });

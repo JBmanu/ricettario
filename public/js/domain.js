@@ -81,17 +81,22 @@ export function validateFood(raw) {
 export function validateRecipe(raw) {
   const c = checker();
   const r = raw ?? {};
+  const parts = c.list('parts', r.parts, LIMITS.sections, 'parti').map((p, n) => ({ name: c.text(`parts.${n}`, p?.name, LIMITS.tag, 'Dai un nome a questa parte, es. Crema.') }));
+  const part = (x) => (Number.isInteger(x?.part) && x.part > 0 && x.part < parts.length ? x.part : 0);
   const value = {
     dish: { id: r.dish?.id || null, name: c.text('dish', r.dish?.name, LIMITS.name, 'Scrivi il nome del piatto.'), category: r.dish?.category },
     variant: c.text('variant', r.variant, LIMITS.name, `Dai un nome alla variante, es. ${DEFAULT_VARIANT}.`),
+    parts,
     ingredients: c.list('ingredients', r.ingredients, LIMITS.ingredients, 'ingredienti').map((i, n) => ({
       food_id: String(i?.food_id),
+      part: part(i),
       grams: c.number(`ingredients.${n}`, i?.grams ?? NaN, { over: 0, max: LIMITS.grams, message: 'Scrivi i grammi di ogni ingrediente, o toglilo.' }),
     })),
     people: c.number('people', r.people, { min: 1, max: LIMITS.parts, message: `Scrivi un numero da 1 a ${LIMITS.parts}.` }),
     final_g: c.number('final_g', r.final_g, { over: 0, max: LIMITS.grams, message: 'Scrivi un peso maggiore di 0.' }),
     steps: c.list('steps', r.steps, LIMITS.steps, 'passaggi').map((s, n) => ({
       text: c.text(`steps.${n}`, s?.text, LIMITS.step, 'Scrivi cosa si fa in questo passaggio.'),
+      part: part(s),
       method_id: s?.method_id ? String(s.method_id) : null,
       temp: c.number(`temp.${n}`, s?.temp, { over: 0, max: LIMITS.temp, message: `I gradi vanno da 1 a ${LIMITS.temp}.` }),
       minutes: c.number(`minutes.${n}`, s?.minutes, { over: 0, max: LIMITS.minutes, message: 'Scrivi i minuti con un numero maggiore di 0.' }),

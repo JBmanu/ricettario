@@ -4,6 +4,7 @@ import { html, icon, weight, message, checkRow, toast } from '../ui.js';
 import { timersFor, startTimer, stopTimer, stopTimersOf, secondsLeft, clock } from '../timers.js';
 import { servingsLabel } from '../servings.js';
 import { piecesLabel } from '../pieces.js';
+import { partsOf } from '../parts.js';
 import { mentioned, stepInfo, duration } from '../cooking.js';
 import { cookSheet } from '../diary.js';
 import { go, back } from '../router.js';
@@ -22,7 +23,8 @@ export default function cook(el, { id, query }) {
   const r = store.recipeById.get(id);
   if (!r) return void (el.innerHTML = message('Questa ricetta non c’è più.', html`<a class="btn primary" href="${paths.list('done')}">Vai alle ricette</a>`));
   const factor = Number(query.get('q')) > 0 ? Number(query.get('q')) : 1;
-  const { steps } = r, foods = r.ingredients.map((i) => ({ ...store.foodById.get(i.food_id), grams: i.grams * factor }));
+  const { steps } = r, foods = r.ingredients.map((i) => ({ ...store.foodById.get(i.food_id), grams: i.grams * factor, part: i.part || 0 }));
+  const parts = partsOf(r);
   const old = session();
   const s = old?.id === id && old.factor === factor ? old : { id, factor, step: 0, ticks: [], tab: foods.length ? 'ing' : 'steps' };
   s.step = Math.min(s.step, Math.max(0, steps.length - 1));
@@ -43,13 +45,15 @@ export default function cook(el, { id, query }) {
     el.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.tab === 'ing') === ing)));
     if ($('[data-tab=ing]')) $('[data-tab=ing]').textContent = `Ingredienti ${s.ticks.length}/${foods.length}`;
     if (ing) {
-      $('#stage').innerHTML = html`<p class="muted">Per ${servingsLabel(r, factor)}. Spunta quello che hai preparato.</p><ul class="checks big">${foods.map((f, i) => checkRow({ attrs: html`data-tick="${i}"`, checked: s.ticks.includes(i), label: f.name, value: dose(f) }))}</ul>`;
+      $('#stage').innerHTML = html`<p class="muted">Per ${servingsLabel(r, factor)}. Spunta quello che hai preparato.</p>${parts.filter((p) => p.ingredients.length).map((p) => html`${p.name && html`<h3>${p.name}</h3>`}<ul class="checks big">${p.ingredients.map(({ n }) => checkRow({ attrs: html`data-tick="${n}"`, checked: s.ticks.includes(n), label: foods[n].name, value: dose(foods[n]) }))}</ul>`)}`;
       $('#bar').innerHTML = steps.length ? html`<button type="button" class="btn primary" data-tab="steps">Vai al procedimento</button>` : html`<button type="button" class="btn primary" data-end>Finito</button>`;
     } else {
-      const step = steps[s.step], now = mentioned(step.text, foods), last = s.step === steps.length - 1;
-      $('#stage').innerHTML = html`<div class="step" tabindex="-1" aria-live="polite"><p class="muted">Passaggio ${s.step + 1} di ${steps.length}</p><progress max="${steps.length}" value="${s.step + 1}" aria-hidden="true"></progress><p class="say">${step.text}</p>
+      const step = steps[s.step], name = r.parts[step.part || 0]?.name, last = s.step === steps.length - 1;
+      // Prima gli ingredienti di questa parte: lo zucchero della crema non è quello del biscotto.
+      const mine = mentioned(step.text, foods.filter((f) => f.part === (step.part || 0))), now = mine.length ? mine : mentioned(step.text, foods);
+      $('#stage').innerHTML = html`<div class="step" tabindex="-1" aria-live="polite"><p class="muted">${name && html`<strong class="where">${name}</strong>`}Passaggio ${s.step + 1} di ${steps.length}</p><progress max="${steps.length}" value="${s.step + 1}" aria-hidden="true"></progress><p class="say">${step.text}</p>
         ${stepInfo(step, store.tagById) && html`<p class="heat big">${icon('timer')}${stepInfo(step, store.tagById)}</p>`}<div id="start"></div>
-        ${now.length ? html`<ul class="now">${now.map((f) => html`<li><span>${f.name}</span><b>${dose(f)}</b></li>`)}</ul>` : ''}</div>`;
+        ${now.length ? html`<ul class="now">${now.map((f) => html`<li><span>${f.name}${!mine.length && r.parts.length ? html` <small>${r.parts[f.part].name}</small>` : ''}</span><b>${dose(f)}</b></li>`)}</ul>` : ''}</div>`;
       $('#bar').innerHTML = html`<div class="pair"><button type="button" class="btn" data-go="-1" ${s.step ? '' : 'disabled'}>Indietro</button>${last ? html`<button type="button" class="btn primary" data-end>Finito</button>` : html`<button type="button" class="btn primary" data-go="1">Avanti</button>`}</div>`;
     }
     drawTimers();

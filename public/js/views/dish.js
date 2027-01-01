@@ -1,7 +1,7 @@
 import { NUTRIENTS, MACROS, DEFAULT_PARTS, LIMITS } from '../config.js';
 import { category, parseNum } from '../domain.js';
 import { store, actions, inShopping, ownTagList, kcal100, photoUrl } from '../store.js';
-import { portion, gramsForKcal, macroShare } from '../nutrition.js';
+import { portion, gramsForKcal, macroShare, recipeTotals } from '../nutrition.js';
 import { html, icon, num, longDate, sheet, confirmDelete, toast, busy, message, macroDot } from '../ui.js';
 import { go, silent, back } from '../router.js';
 import { paths } from '../paths.js';
@@ -11,6 +11,7 @@ import { ratingPicker, ratingText } from '../rating.js';
 import { cookSheet, diaryRows, timesText } from '../diary.js';
 import { servingsStepper, servingsLabel, stepFactor } from '../servings.js';
 import { stepInfo } from '../cooking.js';
+import { partsOf } from '../parts.js';
 
 export default function dish(el, { id, query }) {
   const d = store.dishById.get(id);
@@ -51,9 +52,9 @@ export default function dish(el, { id, query }) {
       </div>
       ${T.weight > 0 ? html`<section class="scale" aria-labelledby="h-scale"><h2 id="h-scale">Quanto ne mangi?</h2><div id="scale"></div></section>` : ''}
       <section aria-labelledby="h-ing"><div class="h-row"><h2 id="h-ing">Ingredienti</h2>${T.raw > 0 && html`<div id="serve">${servingsStepper(r, s.factor)}</div>`}</div>
-        ${T.raw > 0 ? html`<ul class="ings" id="ings"></ul>${!r.people && html`<p class="help"><a href="${paths.edit(r.id)}">Scrivi per quante persone è</a>, così le dosi si calcolano da sole.</p>`}` : html`<div class="empty"><p>Aggiungi gli ingredienti per vedere kcal e macro.</p><a class="btn" href="${paths.edit(r.id)}">Aggiungi gli ingredienti</a></div>`}
+        ${T.raw > 0 ? html`<div id="ings"></div>${!r.people && html`<p class="help"><a href="${paths.edit(r.id)}">Scrivi per quante persone è</a>, così le dosi si calcolano da sole.</p>`}` : html`<div class="empty"><p>Aggiungi gli ingredienti per vedere kcal e macro.</p><a class="btn" href="${paths.edit(r.id)}">Aggiungi gli ingredienti</a></div>`}
       </section>
-      ${steps.length ? html`<section aria-labelledby="h-steps"><h2 id="h-steps">Procedimento</h2><ol class="steps">${steps.map((x) => html`<li><div>${x.text}${stepInfo(x, store.tagById) && html`<p class="heat">${icon('timer')}${stepInfo(x, store.tagById)}</p>`}</div></li>`)}</ol></section>` : ''}
+      ${steps.length ? html`<section aria-labelledby="h-steps"><h2 id="h-steps">Procedimento</h2>${partsOf(r).filter((p) => p.steps.length).map((p) => html`${p.name && html`<h3>${p.name}</h3>`}<ol class="steps" style="counter-set: s ${p.steps[0].n}">${p.steps.map((x) => html`<li><div>${x.text}${stepInfo(x, store.tagById) && html`<p class="heat">${icon('timer')}${stepInfo(x, store.tagById)}</p>`}</div></li>`)}</ol>`)}</section>` : ''}
       ${r.notes && html`<section aria-labelledby="h-notes"><h2 id="h-notes">Note</h2><p class="pre">${r.notes}</p></section>`}
       ${r.url && html`<p><a class="btn" href="${r.url}" target="_blank" rel="noopener noreferrer">${icon('external-link')} Apri la ricetta originale</a></p>`}
       ${r.status === 'done' && html`<section aria-labelledby="h-diary"><div class="h-row"><h2 id="h-diary" tabindex="-1">Diario</h2><button type="button" class="btn" data-again>${icon('plus')} L’ho rifatta</button></div><p class="muted">${timesText(r)}. Tocca una riga per cambiare data, voto o nota.</p><div id="diary">${diaryRows(r)}</div></section>`}
@@ -125,10 +126,12 @@ export default function dish(el, { id, query }) {
     if ($('#shop-l')) $('#shop-l').textContent = inShopping(r.id) ? 'Nella spesa' : 'Alla spesa';
     if (!$('#ings')) return;
     $('#serve output').textContent = servingsLabel(r, s.factor);
-    $('#ings').innerHTML = html`${r.ingredients.map((i) => {
-      const f = store.foodById.get(i.food_id), g = i.grams * s.factor;
-      const pcs = piecesLabel(f, g);
-      return html`<li><span>${f.name}${pcs ? html` <small class="pz">${pcs}</small>` : ''}</span><small>${num((f.per100.kcal * g) / 100)} kcal</small><b>${num(g, g < 10 ? 1 : 0)} g</b></li>`;
+    $('#ings').innerHTML = html`${partsOf(r).filter((p) => p.ingredients.length).map((p) => {
+      const t = recipeTotals(p, store.foodById);
+      return html`${p.name && html`<h3>${p.name}<small>${num(t.raw * s.factor)} g, ${num(t.sum.kcal * s.factor)} kcal</small></h3>`}<ul class="ings">${p.ingredients.map((i) => {
+        const f = store.foodById.get(i.food_id), g = i.grams * s.factor, pcs = piecesLabel(f, g);
+        return html`<li><span>${f.name}${pcs ? html` <small class="pz">${pcs}</small>` : ''}</span><small>${num((f.per100.kcal * g) / 100)} kcal</small><b>${num(g, g < 10 ? 1 : 0)} g</b></li>`;
+      })}</ul>`;
     })}`;
   };
   paintIngs();

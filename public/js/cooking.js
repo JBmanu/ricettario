@@ -17,7 +17,7 @@ export function splitSteps(text, { keepLast } = {}) {
 }
 
 /** Campi del modulo → passaggio; `read` traduce i numeri. */
-export const toStep = (s, read) => ({ text: s.text.trim(), method_id: s.method_id || null, temp: read(s.temp), minutes: read(s.minutes) });
+export const toStep = (s, read) => ({ text: s.text.trim(), method_id: s.method_id || null, part: s.part, temp: read(s.temp), minutes: read(s.minutes) });
 
 /** 90 → "1 h 30 min", 2.5 → "2 min 30 s" */
 export function duration(minutes) {

@@ -144,10 +144,10 @@ async function remove(db, table, column, id) {
 }
 
 async function allData(db) {
-  const [dishes, recipes, ingredients, recipeTags, foods, tags, cooks, shopRecipes, shopChecks, shopExtras, steps] = (await db.batch([
+  const [dishes, recipes, ingredients, recipeTags, foods, tags, cooks, shopRecipes, shopChecks, shopExtras, steps, parts] = (await db.batch([
     db.prepare('SELECT id, name, category FROM dishes'),
     db.prepare('SELECT r.*, p.version AS photo FROM recipes r LEFT JOIN photos p ON p.recipe_id = r.id ORDER BY r.created_at, r.rowid'),
-    db.prepare('SELECT recipe_id, food_id, grams FROM recipe_ingredients ORDER BY recipe_id, position'),
+    db.prepare('SELECT recipe_id, food_id, grams, part FROM recipe_ingredients ORDER BY recipe_id, position'),
     db.prepare('SELECT recipe_id, tag_id FROM recipe_tags'),
     db.prepare('SELECT id, name, piece_g, per100, barcode, source FROM foods'),
     db.prepare('SELECT id, kind, name FROM tags'),
@@ -155,11 +155,13 @@ async function allData(db) {
     db.prepare('SELECT recipe_id, factor FROM shopping_recipes ORDER BY rowid'),
     db.prepare('SELECT food_id, grams FROM shopping_checks'),
     db.prepare('SELECT id, name, checked FROM shopping_extras ORDER BY rowid'),
-    db.prepare('SELECT recipe_id, text, method_id, temp, minutes FROM recipe_steps ORDER BY recipe_id, position'),
+    db.prepare('SELECT recipe_id, text, method_id, temp, minutes, part FROM recipe_steps ORDER BY recipe_id, position'),
+    db.prepare('SELECT recipe_id, name FROM recipe_parts ORDER BY recipe_id, position'),
   ])).map((r) => r.results);
-  const byId = new Map(recipes.map((r) => [r.id, Object.assign(r, { ingredients: [], tags: [], steps: [] })]));
+  const byId = new Map(recipes.map((r) => [r.id, Object.assign(r, { ingredients: [], tags: [], steps: [], parts: [] })]));
   for (const { recipe_id, ...i } of ingredients) byId.get(recipe_id)?.ingredients.push(i);
   for (const { recipe_id, ...s } of steps) byId.get(recipe_id)?.steps.push(s);
+  for (const p of parts) byId.get(p.recipe_id)?.parts.push({ name: p.name });
   for (const t of recipeTags) byId.get(t.recipe_id)?.tags.push(t.tag_id);
   for (const f of foods) f.per100 = JSON.parse(f.per100);
   return { dishes, recipes, foods, tags, cooks, shopping: { recipes: shopRecipes, checks: shopChecks, extras: shopExtras } };
@@ -177,10 +179,12 @@ async function saveRecipe(db, id, body) {
   await db.batch([
     upsert(db, 'dishes', { id: dishId, name: dish.name, name_key: key, category: dish.category }),
     upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, people: r.people, final_g: r.final_g, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
+    db.prepare('DELETE FROM recipe_parts WHERE recipe_id=?').bind(id),
+    db.prepare("INSERT INTO recipe_parts (recipe_id,position,name) SELECT ?1, key, value->>'name' FROM json_each(?2)").bind(id, JSON.stringify(r.parts)),
     db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id=?').bind(id),
-    db.prepare("INSERT INTO recipe_ingredients (recipe_id,position,food_id,grams) SELECT ?1, key, value->>'food_id', value->>'grams' FROM json_each(?2)").bind(id, JSON.stringify(r.ingredients)),
+    db.prepare("INSERT INTO recipe_ingredients (recipe_id,position,food_id,grams,part) SELECT ?1, key, value->>'food_id', value->>'grams', value->>'part' FROM json_each(?2)").bind(id, JSON.stringify(r.ingredients)),
     db.prepare('DELETE FROM recipe_steps WHERE recipe_id=?').bind(id),
-    db.prepare("INSERT INTO recipe_steps (recipe_id,position,text,method_id,temp,minutes) SELECT ?1, key, value->>'text', value->>'method_id', value->>'temp', value->>'minutes' FROM json_each(?2)").bind(id, JSON.stringify(r.steps)),
+    db.prepare("INSERT INTO recipe_steps (recipe_id,position,text,method_id,temp,minutes,part) SELECT ?1, key, value->>'text', value->>'method_id', value->>'temp', value->>'minutes', value->>'part' FROM json_each(?2)").bind(id, JSON.stringify(r.steps)),
     ...tagStatements(db, id, r.tags),
     ...(r.cook ? [upsert(db, 'cooks', { id: r.cook.id, recipe_id: id, cooked_on: r.cook.cooked_on, rating: r.cook.rating, note: r.cook.note })] : []),
     cleanDishes(db),

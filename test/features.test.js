@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { shoppingList, applyShopping } from '../public/js/shopping.js';
 import { mentioned, splitSteps, stepInfo, duration } from '../public/js/cooking.js';
 import { piecesLabel, gramsOf, stepPieces } from '../public/js/pieces.js';
+import { partsOf, sortByPart, reorder, moveRow, dropPart } from '../public/js/parts.js';
 import { fromProduct } from '../src/openfoodfacts.js';
 
 const foods = new Map([['u', { id: 'u', name: 'Uova intere', piece_g: 55 }], ['z', { id: 'z', name: 'Zucchero' }], ['a', { id: 'a', name: 'Acqua' }]]);
@@ -82,4 +83,27 @@ test('cottura di un passaggio', () => {
   assert.equal(stepInfo({ method_id: null, temp: null, minutes: 90 }, tags), '1 h 30 min');
   assert.equal(stepInfo({ text: 'x' }, tags), '');
   assert.deepEqual([duration(360), duration(2.5), duration(60)], ['6 h', '2 min 30 s', '1 h']);
+});
+
+test('parti: gruppi con numerazione continua', () => {
+  const g = partsOf({ parts: [{ name: 'Crema' }, { name: 'Bagna' }], ingredients: [{ food_id: 'z', part: 0 }, { food_id: 'z', part: 1 }], steps: [{ text: 'a', part: 0 }, { text: 'b', part: 1 }] });
+  assert.deepEqual(g.map((p) => [p.name, p.ingredients.length, p.steps.map((s) => s.n)]), [['Crema', 1, [0]], ['Bagna', 1, [1]]]);
+  assert.equal(partsOf({ parts: [], ingredients: [{}], steps: [] }).length, 1);
+});
+test('parti: spostare e togliere senza perdere righe', () => {
+  const parts = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }], rows = [{ x: 1, part: 'a' }, { x: 2, part: 'a' }, { x: 3, part: 'b' }];
+  const xs = () => rows.map((r) => `${r.x}${r.part}`).join(' ');
+  assert.equal(moveRow(parts, rows, 1, { dir: 1 }), 1); // non esce dalla sua parte
+  assert.equal(moveRow(parts, rows, 0, { to: 1 }), 2);
+  assert.equal(xs(), '2a 3b 1b');
+  reorder(parts, rows, [{ i: 2, part: 0 }, { i: 0, part: 0 }, { i: 1, part: 2 }]);
+  assert.equal(xs(), '1a 2a 3c');
+  dropPart(parts, 2, rows); assert.equal(xs(), '1a 2a 3b');
+  dropPart(parts, 0, rows); assert.equal(xs(), '1b 2b 3b'); assert.equal(parts.length, 0);
+  sortByPart(parts, rows); assert.equal(rows.length, 3);
+});
+test('la spesa unisce lo stesso ingrediente di parti diverse', () => {
+  const r = new Map([['1', { id: '1', people: 4, ingredients: [{ food_id: 'z', grams: 50, part: 0 }, { food_id: 'z', grams: 30, part: 1 }] }]]);
+  const l = shoppingList({ recipes: [{ recipe_id: '1', factor: 2 }], checks: [], extras: [] }, r, foods);
+  assert.deepEqual(l.items.map((i) => [i.food.id, i.grams, i.from.length]), [['z', 160, 1]]);
 });

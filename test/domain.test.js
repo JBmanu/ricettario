@@ -36,9 +36,12 @@ test('ricetta', () => {
   assert.deepEqual(fields(validateRecipe({ ...recipe, people: 0.4 })), ['people']);
   assert.deepEqual(fields(validateRecipe({ ...recipe, tags: 'x' })), ['tags']);
   assert.deepEqual(fields(validateRecipe({ ...recipe, tags: [{ kind: 'cottura', name: 'Forno' }] })), ['tags']);
-  assert.deepEqual(validateRecipe({ ...recipe, steps: [{ text: ' Inforna ', method_id: 'f', temp: 180, minutes: 35 }] }).value.steps, [{ text: 'Inforna', method_id: 'f', temp: 180, minutes: 35 }]);
+  assert.deepEqual(validateRecipe({ ...recipe, steps: [{ text: ' Inforna ', method_id: 'f', temp: 180, minutes: 35 }] }).value.steps, [{ text: 'Inforna', part: 0, method_id: 'f', temp: 180, minutes: 35 }]);
   assert.deepEqual(fields(validateRecipe({ ...recipe, steps: [{ text: '', temp: 900 }, { text: 'ok', minutes: 0 }] })), ['steps.0', 'temp.0', 'minutes.1']);
   assert.ok(fields(validateRecipe(null)).includes('dish'));
+  const p = validateRecipe({ ...recipe, parts: [{ name: 'Crema' }, { name: ' ' }], ingredients: [{ food_id: 'a', grams: 1, part: 1 }, { food_id: 'a', grams: 1, part: 9 }] });
+  assert.deepEqual(fields(p), ['parts.1']);
+  assert.deepEqual(p.value.ingredients.map((i) => i.part), [1, 0]);
 });
 test('diario: voto da 1 a 5 e data valida', () => {
   assert.deepEqual(validateCook({ rating: 5, cooked_on: '2026-12-25', note: ' ok ' }), { value: { cooked_on: '2026-12-25', rating: 5, note: 'ok' }, errors: [] });

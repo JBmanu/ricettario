@@ -10,6 +10,8 @@ Le ricette che hai fatto davvero, e quelle che vuoi provare. Web-app pensata per
 - **Ricette / Da provare:** una ricetta da provare passa tra le ricette quando tocchi “L'ho fatta”.
 - **Diario e voti:** ogni volta che rifai una ricetta aggiungi data, voto (1–5 stelle) e nota, tutti modificabili. Il voto mostrato è l'ultimo. Una ricetta è “fatta” se ha almeno una riga nel diario, altrimenti è “da provare”.
 - **Persone e spesa:** ogni ricetta dice per quante persone è. Nella Spesa scegli per quante cucini: le quantità si calcolano e gli ingredienti uguali si sommano. Le spunte funzionano anche senza rete.
+- **Parti:** una ricetta fatta di più preparazioni (crema, biscotto, bagna) si divide in parti, ognuna con ingredienti e passaggi suoi. Kcal e spesa sommano tutto.
+- **Ordine:** ingredienti e passaggi si trascinano dalla maniglia, anche da una parte all'altra; toccandola si spostano senza trascinare.
 - **Passaggi e cottura:** ogni passaggio può avere metodo, gradi e minuti. I metodi sono tag del gruppo “Cottura e riposo”: la ricetta li eredita dai passaggi, così si filtra per metodo senza riscrivere niente.
 - **Timer:** in cucina si avviano dal passaggio, anche più di uno insieme. Suonano con l'app aperta sullo schermo.
 - **Cucina:** schermo acceso, un passaggio alla volta con le dosi che servono, e se esci riprendi da dove eri.
@@ -39,6 +41,8 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Pezzi e grammi | `public/js/pieces.js` |
 | Calcolo della spesa (cosa non si compra: `NOT_SHOPPED` in `config.js`) | `public/js/shopping.js` |
 | Passaggi e cottura: testi e regole | `public/js/cooking.js` |
+| Parti della ricetta | `public/js/parts.js` |
+| Trascinare le righe | `public/js/drag.js` |
 | Passaggi nel modulo | `public/js/steps-editor.js` |
 | Timer (limiti in `config.js`, `TIMER`) | `public/js/timers.js` |
 | Modalità cucina | `public/js/views/cook.js` |
@@ -47,7 +51,7 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Schede dal basso: chiusura con swipe | `public/js/swipe.js` |
 | Pezzi di pagina riusati (ricerca, tag, finestre, avvisi) | `public/js/ui.js` |
 | Server | `src/worker.js` |
-| Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0006_….sql`, non toccare i vecchi) |
+| Tabelle | `migrations/` (una volta online per cambiarle aggiungi un file col numero successivo, es. `0007_….sql`, non toccare i vecchi) |
 | Accesso e database | `wrangler.jsonc` |
 
 **File generati, da non modificare a mano:** `public/index.html` (il modello è `templates/index.html`), `public/manifest.webmanifest`, `public/sw-files.js`, `public/favicon.ico` `public/icons/` (le icone si aggiungono da sole quando le nomini nel codice) e `public/vendor/`. Li crea `npm run build`, che parte da solo con `npm run dev` e `npm run deploy`; `npm test` avvisa se sono rimasti indietro.

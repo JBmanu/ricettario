@@ -1,13 +1,15 @@
-import { CATEGORIES, MACROS, VARIANTS, DEFAULT_VARIANT, STATUS, LIMITS, PHOTO } from '../config.js';
+import { CATEGORIES, MACROS, VARIANTS, DEFAULT_VARIANT, PART_NAMES, STATUS, LIMITS, PHOTO } from '../config.js';
 import { validateRecipe, parseNum, readNum, norm, sameName } from '../domain.js';
 import { store, actions, local, ownTagList, photoUrl } from '../store.js';
 import { recipeTotals } from '../nutrition.js';
-import { html, icon, num, decimal, byName, newId, today, toast, busy, combobox, matcher, message, chip, macroDot } from '../ui.js';
+import { html, icon, num, decimal, byName, newId, today, toast, sheet, busy, combobox, matcher, message, chip, macroDot } from '../ui.js';
 import { go, back, canGoBack } from '../router.js';
 import { ROUTE, paths } from '../paths.js';
 import { tagPicker } from '../tags.js';
 import { stepsEditor, editable } from '../steps-editor.js';
 import { splitSteps } from '../cooking.js';
+import { dragRows, moveSheet, grip } from '../drag.js';
+import { partLabel, partOf, sortByPart, reorder, dropPart } from '../parts.js';
 import { ratingPicker } from '../rating.js';
 import { foodSheet } from '../food-sheet.js';
 import { piecesOf, gramsOf, stepPieces } from '../pieces.js';
@@ -16,29 +18,34 @@ import { finderButtons, onFinder } from '../finder.js';
 /** Campi semplici: l'id nella pagina è anche il nome del dato e quello usato dalle regole in domain.js. */
 const FIELDS = ['variant', 'category', 'cooked_on', 'people', 'final_g', 'notes', 'url'];
 /** Errori sulle righe: attributo del campo e riquadro dove scrivere il messaggio. */
-const ROWS = { ingredients: ['g', 'ingredients'], steps: ['st', 'steps'], temp: ['temp', 'steps'], minutes: ['minutes', 'steps'] };
+const ROWS = { parts: ['part', 'parts'], ingredients: ['g', 'ingredients'], steps: ['st', 'steps'], temp: ['temp', 'steps'], minutes: ['minutes', 'steps'] };
 
 export default function form(el, { name, id, query }) {
   const edit = name === ROUTE.edit ? store.recipeById.get(id) : null;
   if (name === ROUTE.edit && !edit) return void (el.innerHTML = message('Questa ricetta non c’è più.', html`<a class="btn primary" href="${paths.list('done')}">Vai alle ricette</a>`));
   const from = !edit && store.recipeById.get(query.get('from'));
   const src = edit || from;
-  const initial = () => ({
+  const initial = () => {
+    const parts = src ? src.parts.map((p) => ({ id: newId(), name: p.name })) : [], part = (x) => parts[x.part || 0]?.id;
+    return {
+    parts,
     id: edit?.id || newId(),
     status: query.get('status') === 'todo' || from?.status === 'todo' ? 'todo' : 'done', cookId: newId(),
     dishId: src?.dish_id || null, dishName: src?.dish.name || '', category: src?.dish.category || query.get('cat') || '',
     variant: edit ? edit.variant : from ? '' : DEFAULT_VARIANT,
     cooked_on: today(), rating: null,
-    ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams) })) : [],
-    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src ? src.steps.map(editable) : [], notes: edit?.notes || '', url: edit?.url || '',
+    ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams), part: part(i) })) : [],
+    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src ? src.steps.map((x) => ({ ...editable(x), part: part(x) })) : [], notes: edit?.notes || '', url: edit?.url || '',
     tags: edit ? ownTagList(edit).map(({ kind, name: n }) => ({ kind, name: n })) : [],
-  });
+    };
+  };
 
   // Bozza: se esci o il telefono chiude l'app, ritrovi quello che avevi scritto.
   const key = `bozza:${edit ? edit.id : from ? `da-${from.id}` : 'nuova'}`;
   const draft = local.get(key);
   let f = draft || initial();
   f.people ??= f.parts ?? ''; f.cookId ??= newId(); // bozza scritta prima dell'ultimo aggiornamento
+  if (!Array.isArray(f.parts)) f.parts = [];
   if (typeof f.steps === 'string') f.steps = f.steps.trim() ? splitSteps(f.steps).map((text) => editable({ text })) : [];
   for (const x of f.steps) if (!store.tagById.has(x.method_id)) x.method_id = '';
   f.ingredients = f.ingredients.filter((i) => store.foodById.has(i.food_id));
@@ -60,7 +67,8 @@ export default function form(el, { name, id, query }) {
 
       <section aria-labelledby="fi"><h2 id="fi">Ingredienti</h2>
         <div class="field people"><label for="people">Dosi per quante persone? <small>facoltativo</small></label><input id="people" inputmode="numeric" value="${f.people}" placeholder="es. 4" autocomplete="off" aria-describedby="people-err"><p class="error" id="people-err" role="alert"></p></div>
-        <ul class="edit-ings" id="ings"></ul>
+        <ul class="edit-ings" id="ings"></ul><datalist id="part-names">${PART_NAMES.map((n) => html`<option value="${n}">`)}</datalist>
+        <p class="error" id="parts-err" role="alert"></p><div id="part-tools"></div>
         <div class="field addfood"><label for="food" class="sr">Aggiungi un ingrediente</label>${icon('search')}<input id="food" placeholder="Aggiungi un ingrediente" enterkeyhint="done"></div>
         ${finderButtons()}
         <p class="error" id="ingredients-err" role="alert"></p>
@@ -119,21 +127,60 @@ export default function form(el, { name, id, query }) {
     if (p && from !== 'p') p.value = piecesText(food, i.g);
     paintLive();
   };
+  const { parts } = f;
+  let active = parts[0]?.id; // parte a cui si aggiungono gli ingredienti
+  const activePart = () => partOf(parts, { part: active });
   const paintIngs = () => {
-    $('#ings').innerHTML = html`${f.ingredients.map((i, n) => {
+    sortByPart(parts, f.ingredients);
+    const row = (i, n) => {
       const food = store.foodById.get(i.food_id);
       const gramsBox = html`<span class="unit"><input inputmode="decimal" data-g="${n}" value="${i.g}" aria-label="Grammi di ${food.name}" autocomplete="off" enterkeyhint="next"><em>g</em></span>`;
-      return html`<li class="${food.piece_g ? 'by-piece' : ''}"><button type="button" class="name" data-editfood="${n}" aria-label="Valori di ${food.name}">${food.name}<small>${num(food.per100.kcal)} kcal/100 g${food.piece_g && `, 1 pz = ${num(food.piece_g, 1)} g`}</small></button>
+      return html`<li data-row="${n}" class="${food.piece_g ? 'by-piece' : ''}">${grip(n, food.name)}<button type="button" class="name" data-editfood="${n}" aria-label="Valori di ${food.name}">${food.name}<small>${num(food.per100.kcal)} kcal/100 g${food.piece_g && `, 1 pz = ${num(food.piece_g, 1)} g`}</small></button>
         ${!food.piece_g && gramsBox}
         <button type="button" class="icon-btn" data-rm="${n}" aria-label="Togli ${food.name}">${icon('x')}</button>
         ${food.piece_g && html`<div class="amounts"><div class="stepper" role="group" aria-label="Pezzi di ${food.name}"><button type="button" data-piece="${n}" data-dir="-1" aria-label="Un pezzo in meno">${icon('minus')}</button><span class="pcs"><input inputmode="decimal" data-p="${n}" value="${piecesText(food, i.g)}" placeholder="0" aria-label="Numero di pezzi" autocomplete="off" enterkeyhint="next"><em>pz</em></span><button type="button" data-piece="${n}" data-dir="1" aria-label="Un pezzo in più">${icon('plus')}</button></div><span aria-hidden="true">=</span>${gramsBox}</div>`}</li>`;
-    })}`;
+    };
+    const rows = f.ingredients.map((i, n) => [i, row(i, n)]);
+    $('#ings').innerHTML = parts.length ? html`${parts.map((p, k) => {
+      const own = rows.filter(([i]) => partOf(parts, i) === k);
+      return html`<li class="part-head" data-head><input data-part="${k}" value="${p.name}" list="part-names" maxlength="${LIMITS.tag}" placeholder="es. ${PART_NAMES[k + 1] || PART_NAMES[0]}" aria-label="Nome della parte ${k + 1}" autocomplete="off" enterkeyhint="done"><button type="button" class="icon-btn" data-partmenu="${k}" aria-label="Azioni per ${partLabel(parts, k)}" aria-haspopup="dialog">${icon('ellipsis-vertical')}</button></li>
+        ${own.map(([, x]) => x)}${own.length ? '' : html`<li class="after muted small">Ancora vuota: aggiungi un ingrediente o trascinalo qui.</li>`}`;
+    })}` : html`${rows.map(([, x]) => x)}`;
+    paintTools();
     paintLive();
   };
+  const paintTools = () => {
+    $('#part-tools').innerHTML = parts.length
+      ? html`<button type="button" class="btn" data-addpart>${icon('plus')} Aggiungi una parte</button><div class="target" role="group" aria-label="Aggiungi gli ingredienti a"><span>Aggiungi a</span>${parts.map((p, k) => chip({ label: partLabel(parts, k), on: k === activePart(), attrs: html`data-target="${k}"` }))}</div>`
+      : html`<button type="button" class="btn" data-split>${icon('layers')} Dividi in parti</button><p class="help">Per ricette fatte di più preparazioni, es. crema, biscotto e bagna.</p>`;
+  };
+  const paintRows = () => { paintIngs(); editor.paint(); keep(); };
+  const addPart = () => { const p = { id: newId(), name: '' }; parts.push(p); active = p.id; return parts.length - 1; };
+  function partMenu(k) {
+    const name = partLabel(parts, k);
+    const d = sheet(name, html`<div class="menu"><button type="button" data-pm="-1" ${k ? '' : 'disabled'}>${icon('arrow-up')} Sposta prima</button><button type="button" data-pm="1" ${k < parts.length - 1 ? '' : 'disabled'}>${icon('arrow-down')} Sposta dopo</button><button type="button" data-pm="0" class="is-danger">${icon('trash-2')} Togli la parte</button></div><p class="muted small">Se la togli, ingredienti e passaggi non si perdono: passano alla parte vicina.</p>`);
+    d.addEventListener('click', (e) => {
+      const m = e.target.closest('[data-pm]')?.dataset.pm;
+      if (m == null) return;
+      d.close();
+      if (+m) parts.splice(k + +m, 0, ...parts.splice(k, 1));
+      else {
+        const was = structuredClone({ parts, i: f.ingredients.map((x) => x.part), s: f.steps.map((x) => x.part) }), ings = [...f.ingredients], steps = [...f.steps];
+        dropPart(parts, k, f.ingredients, f.steps);
+        active = parts[0]?.id;
+        toast(`${name}: parte tolta`, { action: 'Annulla', onAction: () => { parts.splice(0, parts.length, ...was.parts); ings.forEach((x, n) => { x.part = was.i[n]; }); steps.forEach((x, n) => { x.part = was.s[n]; }); paintRows(); } });
+      }
+      paintRows();
+    });
+  }
+  dragRows($('#ings'), {
+    onDrop: (order) => { if (order) { reorder(parts, f.ingredients, order); keep(); } paintIngs(); },
+    onTap: (i) => moveSheet({ title: store.foodById.get(f.ingredients[i].food_id).name, parts, rows: f.ingredients, i, done: (to) => { paintIngs(); $(`#ings [data-grip="${to}"]`)?.focus(); keep(); } }),
+  });
   const addFood = (foodId) => {
-    let n = f.ingredients.findIndex((i) => i.food_id === foodId);
+    let n = f.ingredients.findIndex((i) => i.food_id === foodId && (!parts.length || partOf(parts, i) === activePart()));
     if (n >= 0) toast('Era già nell’elenco: puoi cambiarne la quantità');
-    else n = f.ingredients.push({ food_id: foodId, g: '' }) - 1;
+    else { const row = { food_id: foodId, g: '', part: parts[activePart()]?.id }; f.ingredients.push(row); sortByPart(parts, f.ingredients); n = f.ingredients.indexOf(row); }
     $('#food').value = '';
     $('#ingredients-err').textContent = '';
     paintIngs(); keep();
@@ -141,7 +188,7 @@ export default function form(el, { name, id, query }) {
   };
   combobox($('#food'), {
     options: (q) => {
-      const hit = matcher(q), used = new Set(f.ingredients.map((i) => i.food_id));
+      const hit = matcher(q), used = new Set(f.ingredients.filter((i) => !parts.length || partOf(parts, i) === activePart()).map((i) => i.food_id));
       const use = (x) => store.foodUse.get(x.id) || 0;
       const starts = (x) => (q && norm(x.name).startsWith(norm(q)) ? 1 : 0);
       const found = store.foods.filter((x) => !used.has(x.id) && (q ? hit(x.name) : use(x) > 0))
@@ -160,7 +207,7 @@ export default function form(el, { name, id, query }) {
   onFinder(el, () => $('#food').value.trim(), (foodId) => addFood(foodId));
 
   if (!edit) ratingPicker($('#rating'), f.rating, (v) => { f.rating = v; keep(); });
-  const editor = stepsEditor($('#steps'), f.steps, keep);
+  const editor = stepsEditor($('#steps'), f.steps, parts, keep);
   $('#steps').addEventListener('step-removed', (e) => toast('Passaggio tolto', { action: 'Annulla', onAction: () => e.detail.undo(e.detail) }));
   const picker = tagPicker($('#tags'), f.tags, (tags) => { f.tags = tags; keep(); });
 
@@ -180,6 +227,7 @@ export default function form(el, { name, id, query }) {
     if (FIELDS.includes(t.id)) f[t.id] = t.value;
     const row = t.dataset.g ?? t.dataset.p;
     if (row) linkAmounts(row, t.dataset.p ? 'p' : 'g');
+    if (t.dataset.part) { parts[t.dataset.part].name = t.value; $('#parts-err').textContent = ''; t.removeAttribute('aria-invalid'); paintTools(); editor.paint(); }
     if (t.name === 'status') { f.status = t.value; statusUI(); }
     if (t.id === 'final_g') paintLive();
     if (t.getAttribute('aria-invalid')) { t.removeAttribute('aria-invalid'); const er = $(`#${t.id || (t.closest('#steps') ? 'steps' : 'ingredients')}-err`); if (er) er.textContent = ''; }
@@ -203,6 +251,10 @@ export default function form(el, { name, id, query }) {
     if ('back' in s) back(edit ? paths.dish(edit.dish_id, edit.id) : paths.list('done'));
     else if ('restart' in s) { local.del(key); f = null; saved = true; const fresh = el.cloneNode(false); el.replaceWith(fresh); form(fresh, { name, id, query }); }
     else if (s.var) { f.variant = $('#variant').value = s.var; $('#variant').removeAttribute('aria-invalid'); $('#variant-err').textContent = ''; keep(); }
+    else if ('split' in s) { addPart(); addPart(); for (const x of [...f.ingredients, ...f.steps]) x.part = parts[0].id; active = parts[0].id; paintRows(); $('[data-part="0"]').focus(); }
+    else if ('addpart' in s) { const k = addPart(); paintRows(); $(`[data-part="${k}"]`).focus(); }
+    else if (s.partmenu) partMenu(+s.partmenu);
+    else if (s.target) { active = parts[+s.target].id; paintTools(); $('#food').focus(); }
     else if (s.rm) {
       const n = +s.rm, [gone] = f.ingredients.splice(n, 1);
       paintIngs(); keep();
@@ -231,8 +283,8 @@ export default function form(el, { name, id, query }) {
     const { value, errors } = validateRecipe({
       dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant,
       cook: !edit && f.status === 'done' ? { id: f.cookId, cooked_on: f.cooked_on, rating: f.rating } : null,
-      people: readNum(f.people), final_g: readNum(f.final_g), steps: editor.value(readNum), notes: f.notes, url: f.url, tags: f.tags,
-      ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: readNum(i.g) })),
+      people: readNum(f.people), final_g: readNum(f.final_g), parts: parts.map((p) => ({ name: p.name })), steps: editor.value(readNum), notes: f.notes, url: f.url, tags: f.tags,
+      ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: readNum(i.g), part: partOf(parts, i) })),
     });
     let first = null;
     for (const { field } of errors) if (/^(temp|minutes)\./.test(field)) editor.reveal(+field.split('.')[1]);
