@@ -156,12 +156,12 @@ async function allData(db) {
     db.prepare('SELECT food_id, grams FROM shopping_checks'),
     db.prepare('SELECT id, name, checked FROM shopping_extras ORDER BY rowid'),
     db.prepare('SELECT recipe_id, text, method_id, temp, minutes, part FROM recipe_steps ORDER BY recipe_id, position'),
-    db.prepare('SELECT recipe_id, name FROM recipe_parts ORDER BY recipe_id, position'),
+    db.prepare('SELECT recipe_id, name, source_id, grams FROM recipe_parts ORDER BY recipe_id, position'),
   ])).map((r) => r.results);
   const byId = new Map(recipes.map((r) => [r.id, Object.assign(r, { ingredients: [], tags: [], steps: [], parts: [] })]));
   for (const { recipe_id, ...i } of ingredients) byId.get(recipe_id)?.ingredients.push(i);
   for (const { recipe_id, ...s } of steps) byId.get(recipe_id)?.steps.push(s);
-  for (const p of parts) byId.get(p.recipe_id)?.parts.push({ name: p.name });
+  for (const { recipe_id, ...p } of parts) byId.get(recipe_id)?.parts.push(p);
   for (const t of recipeTags) byId.get(t.recipe_id)?.tags.push(t.tag_id);
   for (const f of foods) f.per100 = JSON.parse(f.per100);
   return { dishes, recipes, foods, tags, cooks, shopping: { recipes: shopRecipes, checks: shopChecks, extras: shopExtras } };
@@ -173,14 +173,17 @@ const newId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12);
 /** Crea o aggiorna una ricetta. L'id lo sceglie il telefono: ripetere l'invio non crea doppioni. */
 async function saveRecipe(db, id, body) {
   const r = valid(validateRecipe(body));
-  const { dish } = r, key = norm(dish.name);
+  const { dish } = r, key = norm(dish.name), sources = r.parts.map((p) => p.source_id).filter(Boolean);
+  // Una ricetta non può contenere sé stessa, nemmeno passando da altre.
+  if (sources.length && await db.prepare(`WITH RECURSIVE inside(id) AS (SELECT value FROM json_each(?1) UNION SELECT p.source_id FROM recipe_parts p JOIN inside ON p.recipe_id = inside.id WHERE p.source_id IS NOT NULL)
+    SELECT 1 AS found FROM inside WHERE id = ?2`).bind(JSON.stringify(sources), id).first()) throw bad('Questa ricetta è già dentro quella che vuoi collegare: si rincorrerebbero all’infinito.');
   const dishId = (/^[\w-]{1,40}$/.test(dish.id ?? '') && dish.id) || (await db.prepare('SELECT id FROM dishes WHERE name_key=?').bind(key).first('id')) || newId();
 
   await db.batch([
     upsert(db, 'dishes', { id: dishId, name: dish.name, name_key: key, category: dish.category }),
     upsert(db, 'recipes', { id, dish_id: dishId, variant: r.variant, people: r.people, final_g: r.final_g, notes: r.notes, url: r.url }, "updated_at=datetime('now')"),
     db.prepare('DELETE FROM recipe_parts WHERE recipe_id=?').bind(id),
-    db.prepare("INSERT INTO recipe_parts (recipe_id,position,name) SELECT ?1, key, value->>'name' FROM json_each(?2)").bind(id, JSON.stringify(r.parts)),
+    db.prepare("INSERT INTO recipe_parts (recipe_id,position,name,source_id,grams) SELECT ?1, key, value->>'name', value->>'source_id', value->>'grams' FROM json_each(?2)").bind(id, JSON.stringify(r.parts)),
     db.prepare('DELETE FROM recipe_ingredients WHERE recipe_id=?').bind(id),
     db.prepare("INSERT INTO recipe_ingredients (recipe_id,position,food_id,grams,part) SELECT ?1, key, value->>'food_id', value->>'grams', value->>'part' FROM json_each(?2)").bind(id, JSON.stringify(r.ingredients)),
     db.prepare('DELETE FROM recipe_steps WHERE recipe_id=?').bind(id),

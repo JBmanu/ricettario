@@ -23,7 +23,7 @@ export function recipeTotals(recipe, foodById) {
       else sum[k] += (v * grams) / 100;
     }
   }
-  return { raw, weight: recipe.final_g > 0 ? recipe.final_g : raw, sum, unknown };
+  return { raw, weight: recipe.final_g > 0 ? recipe.final_g : raw - (recipe.loss || 0), sum, unknown };
 }
 
 /** Valori di una porzione di `grams` grammi. */

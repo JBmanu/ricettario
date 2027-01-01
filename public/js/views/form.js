@@ -9,7 +9,9 @@ import { tagPicker } from '../tags.js';
 import { stepsEditor, editable } from '../steps-editor.js';
 import { splitSteps } from '../cooking.js';
 import { dragRows, moveSheet, grip } from '../drag.js';
-import { partLabel, partOf, sortByPart, reorder, dropPart } from '../parts.js';
+import { partLabel, partOf, sortByPart, reorder, dropPart, firstOwn, canDrop } from '../parts.js';
+import { portionOf, usedIn } from '../compose.js';
+import { useRecipe, amountSheet, recipeName } from '../use-recipe.js';
 import { ratingPicker } from '../rating.js';
 import { foodSheet } from '../food-sheet.js';
 import { piecesOf, gramsOf, stepPieces } from '../pieces.js';
@@ -26,7 +28,7 @@ export default function form(el, { name, id, query }) {
   const from = !edit && store.recipeById.get(query.get('from'));
   const src = edit || from;
   const initial = () => {
-    const parts = src ? src.parts.map((p) => ({ id: newId(), name: p.name })) : [], part = (x) => parts[x.part || 0]?.id;
+    const parts = src ? src.own.parts.map(({ name: n, source_id, grams }) => ({ id: newId(), name: n, source_id, grams })) : [], part = (x) => parts[x.part || 0]?.id;
     return {
     parts,
     id: edit?.id || newId(),
@@ -34,8 +36,8 @@ export default function form(el, { name, id, query }) {
     dishId: src?.dish_id || null, dishName: src?.dish.name || '', category: src?.dish.category || query.get('cat') || '',
     variant: edit ? edit.variant : from ? '' : DEFAULT_VARIANT,
     cooked_on: today(), rating: null,
-    ingredients: src ? src.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams), part: part(i) })) : [],
-    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src ? src.steps.map((x) => ({ ...editable(x), part: part(x) })) : [], notes: edit?.notes || '', url: edit?.url || '',
+    ingredients: src ? src.own.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(i.grams), part: part(i) })) : [],
+    people: decimal(src?.people), final_g: decimal(src?.final_g), steps: src ? src.own.steps.map((x) => ({ ...editable(x), part: part(x) })) : [], notes: edit?.notes || '', url: edit?.url || '',
     tags: edit ? ownTagList(edit).map(({ kind, name: n }) => ({ kind, name: n })) : [],
     };
   };
@@ -46,6 +48,7 @@ export default function form(el, { name, id, query }) {
   let f = draft || initial();
   f.people ??= f.parts ?? ''; f.cookId ??= newId(); // bozza scritta prima dell'ultimo aggiornamento
   if (!Array.isArray(f.parts)) f.parts = [];
+  for (const p of f.parts) if (!store.recipeById.has(p.source_id)) p.source_id = p.grams = null; // eliminata nel frattempo
   if (typeof f.steps === 'string') f.steps = f.steps.trim() ? splitSteps(f.steps).map((text) => editable({ text })) : [];
   for (const x of f.steps) if (!store.tagById.has(x.method_id)) x.method_id = '';
   f.ingredients = f.ingredients.filter((i) => store.foodById.has(i.food_id));
@@ -57,6 +60,7 @@ export default function form(el, { name, id, query }) {
     <header class="formbar"><button type="button" class="icon-btn" data-back aria-label="Indietro">${icon('chevron-left')}</button><h1>${edit ? 'Modifica ricetta' : from ? `Variante di ${from.dish.name}` : 'Nuova ricetta'}</h1></header>
     <div class="wrap">
       ${draft && html`<div class="draft"><p>Ho ripreso quello che avevi lasciato a metà.</p><button type="button" class="btn" data-restart>Ricomincia</button></div>`}
+      ${edit && usedIn(edit.id, store.recipes).length > 0 && html`<p class="note">${icon('link')}<span>È collegata a ${usedIn(edit.id, store.recipes).map(recipeName).join('; ')}: quello che cambi qui cambia anche lì.</span></p>`}
       ${!edit && html`<fieldset class="seg"><legend class="sr">Stato</legend>
         ${Object.entries(STATUS).map(([k, v]) => html`<label><input type="radio" name="status" value="${k}" ${f.status === k ? 'checked' : ''}><span>${icon(k === 'done' ? 'check' : v.icon)} ${v.label}</span></label>`)}</fieldset>`}
       <div class="field"><label for="dish">Piatto</label><input id="dish" value="${f.dishName}" maxlength="${LIMITS.name}" placeholder="es. Tiramisù" aria-describedby="dish-help dish-err"><p class="help" id="dish-help"></p><p class="error" id="dish-err" role="alert"></p></div>
@@ -115,8 +119,10 @@ export default function form(el, { name, id, query }) {
   });
 
   /* ---------- Ingredienti ---------- */
+  const { parts } = f;
   const paintLive = () => {
-    const t = recipeTotals({ final_g: parseNum(f.final_g), ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: parseNum(i.g) || 0 })) }, store.foodById);
+    const used = parts.filter((p) => p.source_id).map((p) => portionOf(store.recipeById.get(p.source_id), p.grams));
+    const t = recipeTotals({ final_g: parseNum(f.final_g), loss: used.reduce((a, u) => a + u.loss, 0), ingredients: [...f.ingredients.map((i) => ({ food_id: i.food_id, grams: parseNum(i.g) || 0 })), ...used.flatMap((u) => u.ingredients)] }, store.foodById);
     $('#live').innerHTML = t.raw > 0 ? html`<b>${num(t.sum.kcal)} kcal</b> in ${num(t.weight)} g<span>${MACROS.map((n) => html`<span>${macroDot(n)}${n.label} ${num(t.sum[n.key])} g</span>`)}</span>` : '';
   };
   const piecesText = (food, g) => (parseNum(g) ? num(piecesOf(food, parseNum(g)), 2) : '');
@@ -127,8 +133,7 @@ export default function form(el, { name, id, query }) {
     if (p && from !== 'p') p.value = piecesText(food, i.g);
     paintLive();
   };
-  const { parts } = f;
-  let active = parts[0]?.id; // parte a cui si aggiungono gli ingredienti
+  let active = parts[firstOwn(parts)]?.id; // parte a cui si aggiungono gli ingredienti
   const activePart = () => partOf(parts, { part: active });
   const paintIngs = () => {
     sortByPart(parts, f.ingredients);
@@ -143,22 +148,58 @@ export default function form(el, { name, id, query }) {
     const rows = f.ingredients.map((i, n) => [i, row(i, n)]);
     $('#ings').innerHTML = parts.length ? html`${parts.map((p, k) => {
       const own = rows.filter(([i]) => partOf(parts, i) === k);
-      return html`<li class="part-head" data-head><input data-part="${k}" value="${p.name}" list="part-names" maxlength="${LIMITS.tag}" placeholder="es. ${PART_NAMES[k + 1] || PART_NAMES[0]}" aria-label="Nome della parte ${k + 1}" autocomplete="off" enterkeyhint="done"><button type="button" class="icon-btn" data-partmenu="${k}" aria-label="Azioni per ${partLabel(parts, k)}" aria-haspopup="dialog">${icon('ellipsis-vertical')}</button></li>
-        ${own.map(([, x]) => x)}${own.length ? '' : html`<li class="after muted small">Ancora vuota: aggiungi un ingrediente o trascinalo qui.</li>`}`;
+      const src = store.recipeById.get(p.source_id), u = src && portionOf(src, p.grams);
+      return html`<li class="part-head" ${src ? html`data-locked` : html`data-head`}><input data-part="${k}" value="${p.name}" list="part-names" maxlength="${LIMITS.tag}" placeholder="es. ${PART_NAMES[k + 1] || PART_NAMES[0]}" aria-label="Nome della parte ${k + 1}" autocomplete="off" enterkeyhint="done"><button type="button" class="icon-btn" data-partmenu="${k}" aria-label="Azioni per ${partLabel(parts, k)}" aria-haspopup="dialog">${icon('ellipsis-vertical')}</button></li>
+        ${src ? html`<li class="after linked">${icon('link')}<span><strong>${num(u.yield)} g di ${recipeName(src)}</strong>${u.ingredients.map((i) => `${store.foodById.get(i.food_id).name} ${num(i.grams, i.grams < 10 ? 1 : 0)} g`).join(', ')}</span></li>` : own.length ? own.map(([, x]) => x) : html`<li class="after muted small">Ancora vuota: aggiungi un ingrediente o trascinalo qui.</li>`}`;
     })}` : html`${rows.map(([, x]) => x)}`;
     paintTools();
     paintLive();
   };
   const paintTools = () => {
-    $('#part-tools').innerHTML = parts.length
-      ? html`<button type="button" class="btn" data-addpart>${icon('plus')} Aggiungi una parte</button><div class="target" role="group" aria-label="Aggiungi gli ingredienti a"><span>Aggiungi a</span>${parts.map((p, k) => chip({ label: partLabel(parts, k), on: k === activePart(), attrs: html`data-target="${k}"` }))}</div>`
-      : html`<button type="button" class="btn" data-split>${icon('layers')} Dividi in parti</button><p class="help">Per ricette fatte di più preparazioni, es. crema, biscotto e bagna.</p>`;
+    const own = parts.map((p, k) => [p, k]).filter(([p]) => !p.source_id);
+    $('#part-tools').innerHTML = html`<div class="chips">${parts.length ? html`<button type="button" class="btn" data-addpart>${icon('plus')} Aggiungi una parte</button>` : html`<button type="button" class="btn" data-split>${icon('layers')} Dividi in parti</button>`}<button type="button" class="btn" data-userecipe>${icon('link')} Usa una ricetta</button></div>
+      ${parts.length ? '' : html`<p class="help">Per ricette fatte di più preparazioni, es. crema, biscotto e bagna. Se una l’hai già scritta, usala da qui.</p>`}
+      ${own.length ? html`<div class="target" role="group" aria-label="Aggiungi gli ingredienti a"><span>Aggiungi a</span>${own.map(([, k]) => chip({ label: partLabel(parts, k), on: k === activePart(), attrs: html`data-target="${k}"` }))}</div>` : ''}`;
   };
   const paintRows = () => { paintIngs(); editor.paint(); keep(); };
   const addPart = () => { const p = { id: newId(), name: '' }; parts.push(p); active = p.id; return parts.length - 1; };
+  /** Mette un'altra ricetta dentro questa: collegata, oppure copiata e modificabile. */
+  async function addRecipe() {
+    const pick = await useRecipe(f.id);
+    if (!pick || !el.isConnected) return;
+    const { source, grams, linked } = pick;
+    const started = f.ingredients.length || f.steps.some((x) => x.text.trim());
+    if (!linked && !started && !parts.length) { fill({}, source, grams); paintRows(); toast(`${recipeName(source)}: copiata`); return; } // ricetta ancora vuota: la copia è la ricetta
+    if (!parts.length && started) { addPart(); for (const x of [...f.ingredients, ...f.steps]) x.part = parts[0].id; } // quello che c'era diventa una parte
+    const p = { id: newId(), name: source.dish.name.slice(0, LIMITS.tag), source_id: linked ? source.id : null, grams: linked ? grams : null };
+    parts.push(p);
+    if (!linked) fill(p, source, grams);
+    paintRows();
+    toast(linked ? `${recipeName(source)}: collegata` : `${recipeName(source)}: copiata`);
+    const unnamed = parts.findIndex((x) => !x.name.trim());
+    if (unnamed >= 0) $(`[data-part="${unnamed}"]`).focus();
+  }
+  const fill = (p, source, grams) => {
+    const u = portionOf(source, grams), written = f.steps.filter((x) => x.text.trim() || x.method_id || x.minutes || x.temp);
+    f.steps.splice(0, f.steps.length, ...written);
+    f.ingredients.push(...u.ingredients.map((i) => ({ food_id: i.food_id, g: decimal(Math.round(i.grams * 10) / 10), part: p.id })));
+    f.steps.push(...u.steps.map((x) => ({ ...editable(x), part: p.id })));
+    active = p.id;
+  };
+  function linkedMenu(k, d) {
+    const p = parts[k], source = store.recipeById.get(p.source_id);
+    d.querySelector('[data-amount]').onclick = async () => { d.close(); const a = await amountSheet(source, p.grams); if (a) { p.grams = a.grams; paintRows(); } };
+    d.querySelector('[data-unlink]').onclick = () => {
+      const was = p.grams;
+      d.close();
+      p.source_id = p.grams = null; fill(p, source, was); paintRows();
+      toast('Scollegata: ora la modifichi solo qui', { action: 'Annulla', onAction: () => { for (const rows of [f.ingredients, f.steps]) rows.splice(0, rows.length, ...rows.filter((x) => x.part !== p.id)); p.source_id = source.id; p.grams = was; active = parts[firstOwn(parts)]?.id; paintRows(); } });
+    };
+  }
   function partMenu(k) {
-    const name = partLabel(parts, k);
-    const d = sheet(name, html`<div class="menu"><button type="button" data-pm="-1" ${k ? '' : 'disabled'}>${icon('arrow-up')} Sposta prima</button><button type="button" data-pm="1" ${k < parts.length - 1 ? '' : 'disabled'}>${icon('arrow-down')} Sposta dopo</button><button type="button" data-pm="0" class="is-danger">${icon('trash-2')} Togli la parte</button></div><p class="muted small">Se la togli, ingredienti e passaggi non si perdono: passano alla parte vicina.</p>`);
+    const name = partLabel(parts, k), src = store.recipeById.get(parts[k].source_id), free = canDrop(parts, k, f.ingredients, f.steps);
+    const d = sheet(name, html`<div class="menu">${src && html`<button type="button" data-amount>${icon('scale')} Cambia quantità</button><button type="button" data-unlink>${icon('unlink')} Scollega e modifica solo qui</button>`}<button type="button" data-pm="-1" ${k ? '' : 'disabled'}>${icon('arrow-up')} Sposta prima</button><button type="button" data-pm="1" ${k < parts.length - 1 ? '' : 'disabled'}>${icon('arrow-down')} Sposta dopo</button><button type="button" data-pm="0" class="is-danger" ${free ? '' : 'disabled'}>${icon('trash-2')} Togli la parte</button></div><p class="muted small">${src ? `La ricetta ${recipeName(src)} resta dov’è.` : free ? 'Se la togli, ingredienti e passaggi non si perdono: passano alla parte vicina.' : 'Contiene gli unici ingredienti scritti qui: per toglierla svuotala prima.'}</p>`);
+    if (src) linkedMenu(k, d);
     d.addEventListener('click', (e) => {
       const m = e.target.closest('[data-pm]')?.dataset.pm;
       if (m == null) return;
@@ -167,7 +208,7 @@ export default function form(el, { name, id, query }) {
       else {
         const was = structuredClone({ parts, i: f.ingredients.map((x) => x.part), s: f.steps.map((x) => x.part) }), ings = [...f.ingredients], steps = [...f.steps];
         dropPart(parts, k, f.ingredients, f.steps);
-        active = parts[0]?.id;
+        active = parts[firstOwn(parts)]?.id;
         toast(`${name}: parte tolta`, { action: 'Annulla', onAction: () => { parts.splice(0, parts.length, ...was.parts); ings.forEach((x, n) => { x.part = was.i[n]; }); steps.forEach((x, n) => { x.part = was.s[n]; }); paintRows(); } });
       }
       paintRows();
@@ -178,9 +219,11 @@ export default function form(el, { name, id, query }) {
     onTap: (i) => moveSheet({ title: store.foodById.get(f.ingredients[i].food_id).name, parts, rows: f.ingredients, i, done: (to) => { paintIngs(); $(`#ings [data-grip="${to}"]`)?.focus(); keep(); } }),
   });
   const addFood = (foodId) => {
+    if (parts.length && firstOwn(parts) < 0) addPart(); // ci sono solo ricette collegate: serve una parte tutta sua
     let n = f.ingredients.findIndex((i) => i.food_id === foodId && (!parts.length || partOf(parts, i) === activePart()));
     if (n >= 0) toast('Era già nell’elenco: puoi cambiarne la quantità');
     else { const row = { food_id: foodId, g: '', part: parts[activePart()]?.id }; f.ingredients.push(row); sortByPart(parts, f.ingredients); n = f.ingredients.indexOf(row); }
+    if (parts.length) editor.paint();
     $('#food').value = '';
     $('#ingredients-err').textContent = '';
     paintIngs(); keep();
@@ -253,6 +296,7 @@ export default function form(el, { name, id, query }) {
     else if (s.var) { f.variant = $('#variant').value = s.var; $('#variant').removeAttribute('aria-invalid'); $('#variant-err').textContent = ''; keep(); }
     else if ('split' in s) { addPart(); addPart(); for (const x of [...f.ingredients, ...f.steps]) x.part = parts[0].id; active = parts[0].id; paintRows(); $('[data-part="0"]').focus(); }
     else if ('addpart' in s) { const k = addPart(); paintRows(); $(`[data-part="${k}"]`).focus(); }
+    else if ('userecipe' in s) addRecipe();
     else if (s.partmenu) partMenu(+s.partmenu);
     else if (s.target) { active = parts[+s.target].id; paintTools(); $('#food').focus(); }
     else if (s.rm) {
@@ -283,7 +327,7 @@ export default function form(el, { name, id, query }) {
     const { value, errors } = validateRecipe({
       dish: { id: f.dishId, name: f.dishName, category: f.category }, variant: f.variant,
       cook: !edit && f.status === 'done' ? { id: f.cookId, cooked_on: f.cooked_on, rating: f.rating } : null,
-      people: readNum(f.people), final_g: readNum(f.final_g), parts: parts.map((p) => ({ name: p.name })), steps: editor.value(readNum), notes: f.notes, url: f.url, tags: f.tags,
+      people: readNum(f.people), final_g: readNum(f.final_g), parts: parts.map((p) => ({ name: p.name, source_id: p.source_id, grams: p.grams })), steps: editor.value(readNum), notes: f.notes, url: f.url, tags: f.tags,
       ingredients: f.ingredients.map((i) => ({ food_id: i.food_id, grams: readNum(i.g), part: partOf(parts, i) })),
     });
     let first = null;

@@ -1,4 +1,4 @@
-import { recipeTotals } from './nutrition.js';
+import { compose, usedIn, detach } from './compose.js';
 import { splitSteps } from './cooking.js';
 import { shoppingList, applyShopping } from './shopping.js';
 import { MESSAGES, TAG_KINDS } from './config.js';
@@ -48,13 +48,15 @@ function index() {
     r.dish = store.dishById.get(r.dish_id);
     r.dish.recipes.push(r);
     r.cooks = [];
-    r.totals = recipeTotals(r, store.foodById);
     if (typeof r.steps === 'string') r.steps = r.steps ? splitSteps(r.steps).map((text) => ({ text })) : []; // copia salvata prima dell'ultimo aggiornamento
     r.parts ??= [];
+  }
+  compose(store.recipes, store.recipeById, store.foodById);
+  for (const r of store.recipes) {
     r.ownTags = r.tags; // scelti a mano; a questi si aggiungono i metodi di cottura dei passaggi
     r.tags = [...new Set([...r.ownTags, ...r.steps.map((s) => s.method_id)])].filter((t) => store.tagById.has(t));
     r.tagList = r.tags.map((t) => store.tagById.get(t)).sort((a, b) => kinds.indexOf(a.kind) - kinds.indexOf(b.kind));
-    for (const f of new Set(r.ingredients.map((i) => i.food_id))) add(store.foodUse, f);
+    for (const f of new Set(r.own.ingredients.map((i) => i.food_id))) add(store.foodUse, f);
     for (const t of r.tags) add(store.tagUse, t);
   }
   for (const c of store.cooks) store.recipeById.get(c.recipe_id)?.cooks.push(c); // dal più recente
@@ -107,6 +109,9 @@ async function change(method, path, body) {
   await load();
   return result;
 }
+/** Una ricetta già salvata nella forma che si aspetta il server. */
+const payload = (r) => ({ dish: { id: r.dish_id, name: r.dish.name, category: r.dish.category }, variant: r.variant, people: r.people, final_g: r.final_g, notes: r.notes, url: r.url, tags: ownTagList(r).map(({ kind, name }) => ({ kind, name })), ...r.own });
+
 export const actions = {
   /** photo: { full, thumb } nuova, 'remove' per toglierla, null se non cambia. */
   async saveRecipe(id, recipe, photo) {
@@ -120,7 +125,11 @@ export const actions = {
   /** cook: { recipe_id, cooked_on, rating, note } */
   saveCook: (id, cook) => change('PUT', `cooks/${id}`, cook),
   deleteCook: (id) => change('DELETE', `cooks/${id}`),
-  deleteRecipe: (id) => change('DELETE', `recipes/${id}`),
+  /** Dove è collegata ne resta prima una copia, così nessun'altra ricetta perde pezzi. */
+  async deleteRecipe(id) {
+    for (const r of usedIn(id, store.recipes)) await change('PUT', `recipes/${r.id}`, { ...payload(r), ...detach(r, id, store.recipeById) });
+    return change('DELETE', `recipes/${id}`);
+  },
   saveFood: (id, food) => change('PUT', `foods/${id}`, food),
   deleteFood: (id) => change('DELETE', `foods/${id}`),
   setRecipeTags: (id, tags) => change('PUT', `recipes/${id}/tags`, { tags }),
@@ -142,8 +151,8 @@ export const catalog = {
 
 /** Copia dei dati da scaricare: solo quelli salvati, senza i campi calcolati. */
 export const backup = () => ({
-  app: 'ricettario', versione: 4, data: new Date().toISOString(),
-  dishes: store.dishes, recipes: store.recipes.map(({ dish, totals, tagList, search, photo, cooks, status, cooked_on, rated, rating, tags, ownTags, ...r }) => ({ ...r, tags: ownTags })),
+  app: 'ricettario', versione: 5, data: new Date().toISOString(),
+  dishes: store.dishes, recipes: store.recipes.map(({ dish, totals, tagList, search, photo, cooks, status, cooked_on, rated, rating, tags, ownTags, own, loss, ...r }) => ({ ...r, ...own, tags: ownTags })),
   cooks: store.cooks, foods: store.foods, tags: store.tags, shopping: store.shopping,
 });
 

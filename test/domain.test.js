@@ -42,6 +42,10 @@ test('ricetta', () => {
   const p = validateRecipe({ ...recipe, parts: [{ name: 'Crema' }, { name: ' ' }], ingredients: [{ food_id: 'a', grams: 1, part: 1 }, { food_id: 'a', grams: 1, part: 9 }] });
   assert.deepEqual(fields(p), ['parts.1']);
   assert.deepEqual(p.value.ingredients.map((i) => i.part), [1, 0]);
+  const l = { ...recipe, parts: [{ name: 'Crema', source_id: 'x', grams: 200 }, { name: 'Base', grams: 5 }] };
+  assert.deepEqual(fields(validateRecipe(l)), ['ingredients']); // righe dentro una ricetta collegata
+  assert.deepEqual(validateRecipe({ ...l, ingredients: [] }).value.parts, [{ name: 'Crema', source_id: 'x', grams: 200 }, { name: 'Base', source_id: null, grams: null }]);
+  assert.deepEqual(fields(validateRecipe({ ...l, ingredients: [], parts: [{ name: 'C', source_id: 'x', grams: 0 }] })), ['parts']);
 });
 test('diario: voto da 1 a 5 e data valida', () => {
   assert.deepEqual(validateCook({ rating: 5, cooked_on: '2026-12-25', note: ' ok ' }), { value: { cooked_on: '2026-12-25', rating: 5, note: 'ok' }, errors: [] });

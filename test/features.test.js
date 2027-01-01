@@ -4,6 +4,7 @@ import { shoppingList, applyShopping } from '../public/js/shopping.js';
 import { mentioned, splitSteps, stepInfo, duration } from '../public/js/cooking.js';
 import { piecesLabel, gramsOf, stepPieces } from '../public/js/pieces.js';
 import { partsOf, sortByPart, reorder, moveRow, dropPart } from '../public/js/parts.js';
+import { compose, usedIn, contains, detach } from '../public/js/compose.js';
 import { fromProduct } from '../src/openfoodfacts.js';
 
 const foods = new Map([['u', { id: 'u', name: 'Uova intere', piece_g: 55 }], ['z', { id: 'z', name: 'Zucchero' }], ['a', { id: 'a', name: 'Acqua' }]]);
@@ -106,4 +107,43 @@ test('la spesa unisce lo stesso ingrediente di parti diverse', () => {
   const r = new Map([['1', { id: '1', people: 4, ingredients: [{ food_id: 'z', grams: 50, part: 0 }, { food_id: 'z', grams: 30, part: 1 }] }]]);
   const l = shoppingList({ recipes: [{ recipe_id: '1', factor: 2 }], checks: [], extras: [] }, r, foods);
   assert.deepEqual(l.items.map((i) => [i.food.id, i.grams, i.from.length]), [['z', 160, 1]]);
+});
+
+const world = () => {
+  const food = new Map([['m', { id: 'm', name: 'Latte', per100: { kcal: 60, protein: 3, carbs: 5, fat: 3 } }], ['z', { id: 'z', name: 'Zucchero', per100: { kcal: 400, protein: 0, carbs: 100, fat: 0 } }]]);
+  const base = { id: 'base', final_g: 400, parts: [], steps: [{ text: 'Scalda', minutes: 10 }], ingredients: [{ food_id: 'm', grams: 450 }, { food_id: 'z', grams: 50 }] };
+  const top = { id: 'top', parts: [{ name: 'Crema', source_id: 'base', grams: 200 }, { name: 'Bagna' }], steps: [{ text: 'Versa', part: 1 }], ingredients: [{ food_id: 'z', grams: 30, part: 1 }] };
+  const cake = { id: 'cake', parts: [{ name: 'Dolce', source_id: 'top', grams: null }], steps: [], ingredients: [] };
+  const list = [cake, top, base], byId = new Map(list.map((r) => [r.id, r]));
+  compose(list, byId, food);
+  return { food, base, top, cake, list, byId };
+};
+test('ricetta collegata: dosi in proporzione al peso finito', () => {
+  const { top, base } = world();
+  assert.deepEqual(top.ingredients, [{ food_id: 'm', grams: 225, part: 0 }, { food_id: 'z', grams: 25, part: 0 }, { food_id: 'z', grams: 30, part: 1 }]);
+  assert.deepEqual(top.steps.map((s) => [s.text, s.part]), [['Scalda', 0], ['Versa', 1]]);
+  assert.equal(top.totals.weight, 230); // 200 g di crema pronta + 30 g, non i 250 g a crudo
+  assert.equal(top.totals.sum.kcal, base.totals.sum.kcal / 2 + 120);
+  assert.equal(top.own.ingredients.length, 1);
+});
+test('ricette collegate a più livelli', () => {
+  const { cake, top, list, byId } = world();
+  assert.equal(cake.totals.sum.kcal, top.totals.sum.kcal);
+  assert.equal(cake.totals.weight, 230);
+  assert.deepEqual(cake.ingredients.map((i) => [i.food_id, i.grams]), [['m', 225], ['z', 55]]);
+  assert.deepEqual(usedIn('base', list).map((r) => r.id), ['top']);
+  assert.ok(contains(cake, 'base', byId) && !contains(byId.get('base'), 'cake', byId));
+});
+test('scollegare lascia gli stessi valori', () => {
+  const { top, byId, food } = world(), kcal = top.totals.sum.kcal;
+  const copy = { id: 'x', ...detach(top, 'base', byId) };
+  compose([copy], new Map(), food);
+  assert.equal(copy.parts[0].source_id, null);
+  assert.equal(copy.totals.sum.kcal, kcal);
+  assert.deepEqual(copy.steps.map((s) => s.text), ['Scalda', 'Versa']);
+});
+test('un giro tra ricette non blocca l’app', () => {
+  const a = { id: 'a', parts: [{ name: 'B', source_id: 'b' }], steps: [], ingredients: [] }, b = { id: 'b', parts: [{ name: 'A', source_id: 'a' }], steps: [], ingredients: [] };
+  compose([a, b], new Map([['a', a], ['b', b]]), new Map());
+  assert.equal(a.totals.raw, 0);
 });

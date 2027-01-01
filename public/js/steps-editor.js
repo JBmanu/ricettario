@@ -1,12 +1,13 @@
 /** I passaggi nel modulo: testo più, se serve, metodo di cottura, gradi e minuti. */
 import { TAG_KINDS, LIMITS } from './config.js';
-import { parseNum } from './domain.js';
+import { parseNum, count } from './domain.js';
+import { recipeName } from './use-recipe.js';
 import { splitSteps, stepInfo, duration, toStep } from './cooking.js';
 import { store, actions } from './store.js';
 import { html, icon, decimal, newId, sheet, busy } from './ui.js';
 import { findTag, tagsOf } from './tags.js';
 import { dragRows, moveSheet, grip } from './drag.js';
-import { partLabel, partOf, sortByPart, reorder } from './parts.js';
+import { partLabel, partOf, sortByPart, reorder, firstOwn } from './parts.js';
 
 const METHODS = TAG_KINDS.find((k) => k.fromSteps);
 const blank = (part) => ({ part, text: '', method_id: '', temp: '', minutes: '' });
@@ -38,7 +39,8 @@ function newMethod() {
 /** Disegna l'editor in `box`. `steps` viene modificato sul posto: è lo stesso elenco della bozza. */
 export function stepsEditor(box, steps, parts, onChange) {
   const open = new Set(); // passaggi con i campi della cottura aperti
-  if (!steps.length) steps.push(blank(parts[0]?.id));
+  const home = () => parts[firstOwn(parts)]?.id;
+  if (!steps.length) steps.push(blank(home()));
   const at = (attr, i) => box.querySelector(`[data-${attr}="${i}"]`);
   const grow = (t) => { if (!CSS.supports('field-sizing', 'content')) { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 3}px`; } };
   const label = (s) => stepInfo(toStep(s, parseNum), store.tagById) || 'Cottura e tempo';
@@ -51,12 +53,13 @@ export function stepsEditor(box, steps, parts, onChange) {
       ${open.has(s) && html`<div class="heat-edit"><label class="field"><span>Metodo</span><select data-method="${i}"><option value="">Nessuno</option>${tagsOf(METHODS).map((t) => html`<option value="${t.id}" ${t.id === s.method_id ? 'selected' : ''}>${t.name}</option>`)}<option value="+">Nuovo metodo…</option></select></label>
         <label class="field"><span>Gradi</span><span class="unit"><input inputmode="decimal" data-temp="${i}" value="${s.temp}" autocomplete="off"><em>°C</em></span></label>
         <label class="field"><span>Minuti</span><span class="unit"><input inputmode="decimal" data-minutes="${i}" value="${s.minutes}" autocomplete="off"><em>min</em></span></label><p class="help">${hint(s)}</p></div>`}</li>`;
+  const linked = (p, k) => { const r = store.recipeById.get(p.source_id), n = r.steps.length; return html`<li class="part-head" data-locked><h3>${partLabel(parts, k)}</h3></li><li class="after linked">${icon('link')}<span>${n ? `${count(n, 'passaggio', 'passaggi')} da ${recipeName(r)}` : `${recipeName(r)} non ha ancora passaggi`}</span></li>`; };
   const addButton = (k) => html`<button type="button" class="btn" data-addstep="${k}">${icon('plus')} Aggiungi passaggio${parts.length ? html` a ${partLabel(parts, k)}` : ''}</button>`;
   const paint = () => {
     sortByPart(parts, steps);
     const rows = steps.map((s, i) => [s, row(s, i)]);
     box.innerHTML = parts.length
-      ? html`<ol class="edit-steps">${parts.map((_, k) => html`<li class="part-head" data-head><h3>${partLabel(parts, k)}</h3></li>${rows.filter(([s]) => partOf(parts, s) === k).map(([, x]) => x)}<li class="after">${addButton(k)}</li>`)}</ol>`
+      ? html`<ol class="edit-steps">${parts.map((p, k) => p.source_id ? linked(p, k) : html`<li class="part-head" data-head><h3>${partLabel(parts, k)}</h3></li>${rows.filter(([s]) => partOf(parts, s) === k).map(([, x]) => x)}<li class="after">${addButton(k)}</li>`)}</ol>`
       : html`<ol class="edit-steps">${rows.map(([, x]) => x)}</ol>${addButton(0)}`;
     box.querySelectorAll('textarea').forEach(grow);
   };
@@ -116,7 +119,7 @@ export function stepsEditor(box, steps, parts, onChange) {
     /** Toglie i passaggi lasciati vuoti e restituisce gli altri, pronti per le regole di domain.js. */
     value(read) {
       const keep = steps.filter((s) => !empty(s));
-      if (keep.length !== steps.length) { steps.splice(0, steps.length, ...(keep.length ? keep : [blank(parts[0]?.id)])); paint(); }
+      if (keep.length !== steps.length) { steps.splice(0, steps.length, ...(keep.length ? keep : [blank(home())])); paint(); }
       return keep.map((s) => toStep({ ...s, part: partOf(parts, s) }, read));
     },
     /** Apre i campi della cottura del passaggio i, per mostrare un errore. */

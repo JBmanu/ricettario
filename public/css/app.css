@@ -247,7 +247,13 @@ textarea { resize: vertical; line-height: 1.5; display: block; field-sizing: con
 .held { position: relative; z-index: 3; background: var(--surface); border-radius: 10px; box-shadow: 0 10px 28px rgb(8 20 40 / .3); cursor: grabbing; } .dragging { user-select: none; -webkit-user-select: none; }
 .part-head { display: flex; align-items: center; gap: 4px; padding: 18px 0 4px; border-bottom: 2px solid var(--link); } .part-head input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: none; padding: 0; font: 800 1.375rem/1.2 var(--display); color: var(--link); } .part-head input::placeholder { font-weight: 600; } .part-head input[aria-invalid] { border-bottom: 2px solid var(--danger); }
 .edit-steps .part-head { margin-bottom: 12px; padding-bottom: 8px; } .edit-ings .after { padding: 14px 0; } .edit-steps .after { padding-bottom: 8px; }
-#part-tools { margin-top: 12px; } .target { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; } .target > span { font-weight: 650; } .target + * { margin-top: 0; }
+#part-tools { margin-top: 12px; }
+.linked, .note { display: flex; gap: 10px; line-height: 1.4; } .linked .i, .note .i { color: var(--link); margin-top: 1px; } .linked { color: var(--muted); font-size: .9375rem; } .linked strong { display: block; color: var(--ink); font-size: 1.0625rem; } .edit-steps .linked { padding-bottom: 14px; }
+.note { border-left: 4px solid var(--semola); padding-left: 12px; margin-bottom: 18px; }
+.from { margin: 0 0 4px; } .from a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: .9375rem; } .from .i { width: 1rem; height: 1rem; }
+.field + .chips { margin-top: 10px; }
+.options { display: grid; gap: 10px; margin-top: 10px; } .options label { display: flex; gap: 12px; padding: 12px; border: 1.5px solid var(--edge); border-radius: 10px; background: var(--surface); cursor: pointer; line-height: 1.4; } .options label:has(:checked) { border-color: var(--link); box-shadow: 0 0 0 1px var(--link); } .options input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; accent-color: var(--link); } .options strong { display: flex; align-items: center; gap: 7px; margin-bottom: 2px; }
+.sheet .searchbar { margin: 4px 0 8px; } .sheet .search input { border: 1.5px solid var(--edge); } .target { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; } .target > span { font-weight: 650; } .target + * { margin-top: 0; }
 .edit-ings .name { flex: 1; min-width: 0; line-height: 1.2; min-height: 44px; } .edit-ings .name small { display: block; color: var(--muted); margin-top: 2px; }
 .edit-ings .unit { width: 92px; flex: none; } .edit-ings .unit input { text-align: right; }
 .edit-ings .icon-btn { width: 40px; margin-right: -8px; color: var(--muted); }

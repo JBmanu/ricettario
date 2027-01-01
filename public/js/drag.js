@@ -1,6 +1,6 @@
 /**
  * Trascinare le righe di un elenco dalla maniglia. Serve a ingredienti e passaggi.
- * Nell'elenco: [data-row] si sposta, [data-head] è il titolo di una parte, .after resta in fondo alla sua parte.
+ * Nell'elenco: [data-row] si sposta, [data-head] è il titolo di una parte, [data-locked] quello di una ricetta collegata (non accetta righe), .after resta in fondo alla sua parte.
  * La maniglia è un pulsante [data-grip]: toccata o premuta da tastiera apre le stesse mosse senza trascinare.
  */
 import { partLabel, partOf, moveRow, canMove } from './parts.js';
@@ -48,7 +48,7 @@ export function dragRows(box, { onDrop, onTap }) {
         if (p?.matches('[data-head]')) { // oltre il titolo: in fondo alla parte precedente, prima della sua riga finale
           up.unshift(p); let q = p.previousElementSibling;
           if (!q) p = null;
-          else while (q?.matches('.after')) { up.unshift(q); q = q.previousElementSibling; }
+          else { while (q?.matches('.after, [data-locked]')) { up.unshift(q); q = q.previousElementSibling; } if (!q) p = null; } // le ricette collegate si saltano
         } else if (p) up.unshift(p);
         const edge = p && (p.matches('[data-head]') ? p.offsetTop + p.offsetHeight / 2 : p.offsetTop + p.offsetHeight / 2);
         if (p && top < edge && top < row.offsetTop) { swap(up, () => row.after(...up)); continue; }
@@ -84,7 +84,7 @@ export function dragRows(box, { onDrop, onTap }) {
       if (ev.type === 'pointercancel') return onDrop(null);
       let part = -1;
       const order = [];
-      for (const n of list.children) { if (n.matches('[data-head]')) part++; else if (n.matches('[data-row]')) order.push({ i: +n.dataset.row, part: Math.max(0, part) }); }
+      for (const n of list.children) { if (n.matches('[data-head], [data-locked]')) part++; else if (n.matches('[data-row]')) order.push({ i: +n.dataset.row, part: Math.max(0, part) }); }
       onDrop(order);
     };
     addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
@@ -94,7 +94,7 @@ export function dragRows(box, { onDrop, onTap }) {
 
 /** Le stesse mosse senza trascinare. done(i) riceve la nuova posizione. */
 export function moveSheet({ title, parts, rows, i, done }) {
-  const others = parts.map((_, k) => k).filter((k) => parts.length && k !== partOf(parts, rows[i]));
+  const others = parts.map((_, k) => k).filter((k) => !parts[k].source_id && k !== partOf(parts, rows[i]));
   const d = sheet(title, html`<div class="menu"><button type="button" data-dir="-1" ${canMove(parts, rows, i, -1) ? '' : 'disabled'}>${icon('arrow-up')} Sposta su</button><button type="button" data-dir="1" ${canMove(parts, rows, i, 1) ? '' : 'disabled'}>${icon('arrow-down')} Sposta giù</button>
     ${others.map((k) => html`<button type="button" data-to="${k}">${icon('corner-down-right')} Metti in “${partLabel(parts, k)}”</button>`)}</div><p class="muted small">Puoi anche tenere premuta la maniglia e trascinare.</p>`);
   d.addEventListener('click', (e) => {

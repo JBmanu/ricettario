@@ -81,7 +81,10 @@ export function validateFood(raw) {
 export function validateRecipe(raw) {
   const c = checker();
   const r = raw ?? {};
-  const parts = c.list('parts', r.parts, LIMITS.sections, 'parti').map((p, n) => ({ name: c.text(`parts.${n}`, p?.name, LIMITS.tag, 'Dai un nome a questa parte, es. Crema.') }));
+  const parts = c.list('parts', r.parts, LIMITS.sections, 'parti').map((p, n) => ({ name: c.text(`parts.${n}`, p?.name, LIMITS.tag, 'Dai un nome a questa parte, es. Crema.'),
+    source_id: p?.source_id ? String(p.source_id) : null,
+    grams: p?.source_id ? c.number('parts', p.grams, { over: 0, max: LIMITS.grams, message: 'Controlla quanta ne usi della ricetta collegata.' }) : null,
+  }));
   const part = (x) => (Number.isInteger(x?.part) && x.part > 0 && x.part < parts.length ? x.part : 0);
   const value = {
     dish: { id: r.dish?.id || null, name: c.text('dish', r.dish?.name, LIMITS.name, 'Scrivi il nome del piatto.'), category: r.dish?.category },
@@ -108,6 +111,7 @@ export function validateRecipe(raw) {
   if (value.people) value.people = Math.round(value.people);
   if (!category(value.dish.category)) c.fail('category', 'Scegli una categoria.');
   if (value.url && !(/^https?:\/\/\S+$/i.test(value.url) && URL.canParse(value.url))) c.fail('url', 'Questo link non è valido: copialo di nuovo dal browser.');
+  if ([...value.ingredients, ...value.steps].some((x) => parts[x.part]?.source_id)) c.fail('ingredients', 'Gli ingredienti di una ricetta collegata si cambiano in quella ricetta.');
   value.cook = null; // prima riga del diario, solo quando salvi una ricetta già fatta
   if (r.cook) {
     const k = validateCook(r.cook);

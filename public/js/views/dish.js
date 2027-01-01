@@ -12,6 +12,8 @@ import { cookSheet, diaryRows, timesText } from '../diary.js';
 import { servingsStepper, servingsLabel, stepFactor } from '../servings.js';
 import { stepInfo } from '../cooking.js';
 import { partsOf } from '../parts.js';
+import { usedIn } from '../compose.js';
+import { recipeName } from '../use-recipe.js';
 
 export default function dish(el, { id, query }) {
   const d = store.dishById.get(id);
@@ -23,7 +25,7 @@ export default function dish(el, { id, query }) {
   const cat = category(d.category);
   const home = paths.list(r.status);
   const T = r.totals;
-  const { steps } = r;
+  const { steps } = r, hosts = usedIn(r.id, store.recipes);
   const cooked = steps.filter((x) => store.tagById.has(x.method_id));
   const single = d.recipes.length === 1;
   const s = { parts: r.people || DEFAULT_PARTS, grams: 0, factor: inShopping(r.id) ?? 1 };
@@ -57,6 +59,7 @@ export default function dish(el, { id, query }) {
       ${steps.length ? html`<section aria-labelledby="h-steps"><h2 id="h-steps">Procedimento</h2>${partsOf(r).filter((p) => p.steps.length).map((p) => html`${p.name && html`<h3>${p.name}</h3>`}<ol class="steps" style="counter-set: s ${p.steps[0].n}">${p.steps.map((x) => html`<li><div>${x.text}${stepInfo(x, store.tagById) && html`<p class="heat">${icon('timer')}${stepInfo(x, store.tagById)}</p>`}</div></li>`)}</ol>`)}</section>` : ''}
       ${r.notes && html`<section aria-labelledby="h-notes"><h2 id="h-notes">Note</h2><p class="pre">${r.notes}</p></section>`}
       ${r.url && html`<p><a class="btn" href="${r.url}" target="_blank" rel="noopener noreferrer">${icon('external-link')} Apri la ricetta originale</a></p>`}
+      ${hosts.length ? html`<section aria-labelledby="h-used"><h2 id="h-used">Usata in</h2><div class="chips">${hosts.map((x) => html`<a class="chip" href="${paths.dish(x.dish_id, x.id)}">${icon('link')}${recipeName(x)}</a>`)}</div></section>` : ''}
       ${r.status === 'done' && html`<section aria-labelledby="h-diary"><div class="h-row"><h2 id="h-diary" tabindex="-1">Diario</h2><button type="button" class="btn" data-again>${icon('plus')} L’ho rifatta</button></div><p class="muted">${timesText(r)}. Tocca una riga per cambiare data, voto o nota.</p><div id="diary">${diaryRows(r)}</div></section>`}
     </div>`;
   const $ = (q) => el.querySelector(q);
@@ -128,7 +131,7 @@ export default function dish(el, { id, query }) {
     $('#serve output').textContent = servingsLabel(r, s.factor);
     $('#ings').innerHTML = html`${partsOf(r).filter((p) => p.ingredients.length).map((p) => {
       const t = recipeTotals(p, store.foodById);
-      return html`${p.name && html`<h3>${p.name}<small>${num(t.raw * s.factor)} g, ${num(t.sum.kcal * s.factor)} kcal</small></h3>`}<ul class="ings">${p.ingredients.map((i) => {
+      return html`${p.name && html`<h3>${p.name}<small>${num(t.weight * s.factor)} g, ${num(t.sum.kcal * s.factor)} kcal</small></h3>`}${p.source && html`<p class="from"><a href="${paths.dish(p.source.dish_id, p.source.id)}">${icon('link')}Ricetta: ${recipeName(p.source)}</a></p>`}<ul class="ings">${p.ingredients.map((i) => {
         const f = store.foodById.get(i.food_id), g = i.grams * s.factor, pcs = piecesLabel(f, g);
         return html`<li><span>${f.name}${pcs ? html` <small class="pz">${pcs}</small>` : ''}</span><small>${num((f.per100.kcal * g) / 100)} kcal</small><b>${num(g, g < 10 ? 1 : 0)} g</b></li>`;
       })}</ul>`;
@@ -199,7 +202,7 @@ export default function dish(el, { id, query }) {
     w.querySelector('[data-del]').onclick = async () => {
       w.close();
       const gone = await confirmDelete({
-        title: 'Eliminare la ricetta?', message: `“${d.name}, ${r.variant}” verrà eliminata per sempre.${single ? '' : ' Le altre varianti restano.'}`,
+        title: 'Eliminare la ricetta?', message: `“${d.name}, ${r.variant}” verrà eliminata per sempre.${single ? '' : ' Le altre varianti restano.'}${hosts.length ? ` È usata in ${hosts.map(recipeName).join('; ')}: lì ne resterà una copia.` : ''}`,
         run: () => actions.deleteRecipe(r.id), done: 'Ricetta eliminata',
       });
       if (gone && single) back(home); else if (gone) go(paths.dish(d.id), { replace: true });
