@@ -68,6 +68,8 @@ export const VARIANTS = ['Classica', 'Fit', 'Vegana', 'Senza glutine', 'Veloce']
 
 /** Significato dei voti, da 1 a 5 stelle: aiuta a votare sempre con lo stesso metro. */
 export const RATINGS = ['Da non rifare', 'Così così', 'Buona', 'Molto buona', 'Da rifare sempre'];
+/** Di quanto sale il voto: 0.5 = anche i mezzi voti, 1 = solo interi. */
+export const RATING_STEP = 0.5;
 
 export const DEFAULT_VARIANT = VARIANTS[0];
 

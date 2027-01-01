@@ -8,7 +8,7 @@ Le ricette che hai fatto davvero, e quelle che vuoi provare. Web-app pensata per
 
 - **Piatto e varianti:** “Tiramisù” è un piatto; Classica, Fit, Vegana sono le sue varianti, tutte nella stessa pagina.
 - **Ricette / Da provare:** una ricetta da provare passa tra le ricette quando tocchi “L'ho fatta”.
-- **Diario e voti:** ogni volta che rifai una ricetta aggiungi data, voto (1–5 stelle) e nota, tutti modificabili. Il voto mostrato è l'ultimo. Una ricetta è “fatta” se ha almeno una riga nel diario, altrimenti è “da provare”.
+- **Diario e voti:** ogni volta che rifai una ricetta aggiungi data, voto (1–5 stelle, anche mezze) e nota, tutti modificabili. Il voto mostrato è l'ultimo. Una ricetta è “fatta” se ha almeno una riga nel diario, altrimenti è “da provare”.
 - **Persone e spesa:** ogni ricetta dice per quante persone è. Nella Spesa scegli per quante cucini: le quantità si calcolano e gli ingredienti uguali si sommano. Le spunte funzionano anche senza rete.
 - **Parti:** una ricetta fatta di più preparazioni (crema, biscotto, bagna) si divide in parti, ognuna con ingredienti e passaggi suoi. Kcal e spesa sommano tutto.
 - **Ricette dentro ricette:** “Usa una ricetta” mette una ricetta dentro un'altra, scegliendo quanta usarne. *Collegata*: se cambi l'originale cambia ovunque. *Copia*: i dati diventano modificabili solo lì. Se elimini una ricetta collegata, dove era usata ne resta una copia.
@@ -36,7 +36,7 @@ Ogni dato e ogni regola sta in **un solo posto**; tutto il resto lo legge da lì
 | Calcoli nutrizionali | `public/js/nutrition.js` |
 | Indirizzi delle pagine | `public/js/paths.js` |
 | Salvataggi e lettura dei dati | `public/js/store.js` |
-| Voto a stelle (i significati sono in `config.js`) | `public/js/rating.js` |
+| Voto a stelle (significati e mezzi voti sono in `config.js`) | `public/js/rating.js` |
 | Diario | `public/js/diary.js` |
 | Persone e dosi | `public/js/servings.js` |
 | Pezzi e grammi | `public/js/pieces.js` |

@@ -2,7 +2,7 @@
  * REGOLE CENTRALI, usate sia dal sito sia dal server: così il modulo e il database
  * accettano esattamente le stesse cose, con gli stessi messaggi.
  */
-import { CATEGORIES, TAG_KINDS, NUTRIENTS, RATINGS, VARIANTS, LIMITS, DEFAULT_VARIANT } from './config.js';
+import { CATEGORIES, TAG_KINDS, NUTRIENTS, RATINGS, RATING_STEP, VARIANTS, LIMITS, DEFAULT_VARIANT } from './config.js';
 
 const byId = (list) => { const m = new Map(list.map((x) => [x.id, x])); return (id) => m.get(id); };
 export const category = byId(CATEGORIES);
@@ -128,12 +128,17 @@ export function validateRecipe(raw) {
   return { value, errors: c.errors };
 }
 
+/** Voto ammesso: da 1 al massimo, a passi di RATING_STEP. */
+export const isRating = (n) => Number.isFinite(n) && n >= 1 && n <= RATINGS.length && Number.isInteger(n / RATING_STEP);
+/** Significato di un voto: 3 e 3,5 sono entrambi "Buona". */
+export const ratingLabel = (n) => RATINGS[Math.floor(n) - 1];
+
 /** Una volta nel diario. */
 export function validateCook(raw) {
   const c = checker();
   const cooked_on = raw?.cooked_on || null, rating = raw?.rating || null;
   if (cooked_on && !(/^\d{4}-\d{2}-\d{2}$/.test(cooked_on) && !Number.isNaN(Date.parse(cooked_on)))) c.fail('cooked_on', 'Data non valida.');
-  if (rating !== null && !(Number.isInteger(rating) && rating >= 1 && rating <= RATINGS.length)) c.fail('rating', `Il voto va da 1 a ${RATINGS.length}.`);
+  if (rating !== null && !isRating(rating)) c.fail('rating', `Il voto va da 1 a ${RATINGS.length}${RATING_STEP < 1 ? ', anche con i mezzi voti' : ''}.`);
   return { value: { cooked_on, rating, note: c.text('note', raw?.note, LIMITS.diary) }, errors: c.errors };
 }
 

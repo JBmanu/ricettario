@@ -115,13 +115,18 @@ main:focus { outline: none; }
 
 /* Voto */
 .rating { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
+.star { position: relative; display: inline-grid; color: var(--edge); }
+.star .i { fill: none; }
+.star .ink { position: absolute; inset: 0; display: none; color: var(--star); fill: var(--semola); }
+.star:is(.full, .half) .ink { display: block; }
+.star.half .ink { clip-path: inset(0 50% 0 0); }
 .stars { display: flex; flex: 0 0 100%; margin-left: -8px; }
-.stars label { position: relative; width: 44px; height: 48px; display: grid; place-items: center; cursor: pointer; color: var(--edge); }
-.stars input { position: absolute; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
-.stars .i { width: 1.875rem; height: 1.875rem; fill: none; pointer-events: none; }
-.stars label:has(:checked), .stars label:has(~ label :checked) { color: var(--star); }
-.stars label:has(:checked) .i, .stars label:has(~ label :checked) .i { fill: var(--semola); }
-.stars label:has(:focus-visible) { outline: 3px solid var(--link); outline-offset: -2px; border-radius: 8px; }
+.pick { position: relative; display: flex; width: 48px; height: 48px; } /* due metà da 24 px: il minimo WCAG per un bersaglio */
+.pick .star { position: absolute; inset: 0; margin: auto; width: 2.125rem; height: 2.125rem; pointer-events: none; }
+.pick .i { width: 100%; height: 100%; }
+.pick label { position: relative; flex: 1; cursor: pointer; }
+.pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; margin: 0; cursor: pointer; }
+.pick label:has(:focus-visible) { outline: 3px solid var(--link); outline-offset: -2px; border-radius: 8px; }
 .verdict { font-weight: 650; line-height: 44px; } /* riga sempre presente: la pagina non salta quando voti */
 .stars + .verdict { margin-top: -6px; } .verdict + .link { margin-top: -6px; }
 .link { min-height: 44px; text-decoration: underline; color: var(--muted); }
@@ -169,8 +174,7 @@ h3 { margin: 22px 0 6px; font: 800 1.25rem/1.15 var(--display); color: var(--lin
 .diary { margin: 8px 0 12px; }
 .diary button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .diary strong { font-weight: 650; } .diary .vars { white-space: pre-line; } .diary > li > button > .i { color: var(--muted); width: 1.125rem; }
-.stars-ro { display: inline-flex; color: var(--edge); } .stars-ro .i { width: 1.125rem; height: 1.125rem; }
-.stars-ro .on { color: var(--star); fill: var(--semola); }
+.stars-ro { display: inline-flex; } .stars-ro .i { width: 1.125rem; height: 1.125rem; }
 .actions.quick { margin: 10px 0 14px; }
 .stepper.wide output { width: auto; min-width: 88px; padding: 0 4px; white-space: nowrap; }
 .center { display: grid; justify-items: center; margin: 16px 0; }

@@ -55,7 +55,8 @@ test('ricetta', () => {
 test('diario: voto da 1 a 5 e data valida', () => {
   assert.deepEqual(validateCook({ rating: 5, cooked_on: '2026-12-25', note: ' ok ' }), { value: { cooked_on: '2026-12-25', rating: 5, note: 'ok' }, errors: [] });
   assert.equal(validateCook({}).value.rating, null);
-  for (const rating of [6, -1, 2.5, '4']) assert.deepEqual(fields(validateCook({ rating })), ['rating']);
+  for (const rating of [1, 2.5, 4.5]) assert.equal(validateCook({ rating }).value.rating, rating);
+  for (const rating of [6, 5.5, 0.5, -1, 2.3, '4']) assert.deepEqual(fields(validateCook({ rating })), ['rating']);
   assert.deepEqual(fields(validateCook({ cooked_on: '25/12/2026' })), ['cooked_on']);
   assert.equal(validateRecipe(recipe).value.cook, null);
   assert.deepEqual(fields(validateRecipe({ ...recipe, cook: { id: 'x', rating: 9 } })), ['rating']);
